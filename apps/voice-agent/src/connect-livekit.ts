@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { inference, llm, voice, type JobContext } from "@livekit/agents";
+import { llm, voice, type JobContext } from "@livekit/agents";
 import { Room, RoomEvent, type RemoteParticipant } from "@livekit/rtc-node";
 import {
   AccessToken,
@@ -14,6 +14,7 @@ import {
   type ConnectEvent,
 } from "@agentcaller/contracts";
 import { connectRequest } from "./platform.js";
+import { callInference } from "./call-inference.js";
 import {
   bounded,
   businessMessage,
@@ -191,16 +192,7 @@ export async function connectLiveKit(
   );
   const newSession = (language: string, manual = false) => {
     const s = new voice.AgentSession({
-      stt: new inference.STT({ model: "xai/stt-1", language }),
-      llm: new inference.LLM({
-        model: "xai/grok-4-1-fast-non-reasoning",
-        modelOptions: { temperature: 0.1 },
-      }),
-      tts: new inference.TTS({
-        model: "xai/tts-1",
-        language,
-        voice: input.voiceId ?? "ara",
-      }),
+      ...callInference(language, input.voiceId, { temperature: 0.1 }),
       turnDetection: manual ? "manual" : "stt",
     });
     sessions.push(s);

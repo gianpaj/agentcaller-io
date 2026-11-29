@@ -57,12 +57,15 @@ vi.mock("./platform.js", () => ({
   }),
 }));
 vi.mock("@livekit/agents", () => {
+  class Model {
+    constructor(public options: Record<string, unknown>) {}
+  }
   class Session {
     input = { setAudioEnabled: vi.fn() };
     output = { setAudioEnabled: vi.fn() };
     agent: any;
     room: any;
-    constructor() {
+    constructor(public models: { stt: Model; llm: Model; tts: Model }) {
       state.sessions.push(this);
     }
     async start(options: any) {
@@ -108,7 +111,7 @@ vi.mock("@livekit/agents", () => {
       },
     },
     llm: { tool: (options: any) => options },
-    inference: { STT: class {}, LLM: class {}, TTS: class {} },
+    inference: { STT: Model, LLM: Model, TTS: Model },
   };
 });
 vi.mock("livekit-server-sdk", () => {
@@ -251,6 +254,17 @@ async function run(seconds = 1, assignedRoom = "business-test") {
 it("connects an unnamed room before dialing and joins only after callback DTMF", async () => {
   await run();
   expect(state.roomConnections).toBe(1);
+  expect(state.sessions[0].models.stt.options).toMatchObject({
+    language: "es",
+  });
+  expect(state.sessions[0].models.llm.options).toMatchObject({
+    model: "xai/grok-4.3",
+    modelOptions: { reasoning_effort: "none" },
+  });
+  expect(state.sessions.map((s) => s.models.tts.options.language)).toEqual([
+    "es-ES",
+    "it",
+  ]);
   expect(state.dials.map((d) => d[2])).toEqual([
     "business-test",
     "callback-test",
@@ -359,6 +373,12 @@ it("uses separate Italian business caller ID and Spanish callback", async () => 
   await run();
   expect(state.dials[0][3].fromNumber).toBe("+39061234560");
   expect(state.dials[1][1]).toBe("+34612345678");
+  expect(state.sessions[1].models.stt.options).toMatchObject({
+    language: "es",
+  });
+  expect(state.sessions[1].models.tts.options).toMatchObject({
+    language: "es-ES",
+  });
 });
 
 it("keeps a pre-answer disconnect from hiding the definitive busy outcome", async () => {

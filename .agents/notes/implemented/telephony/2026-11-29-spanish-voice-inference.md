@@ -1,0 +1,59 @@
+# Agent Note: Spanish voice inference
+
+Status: implemented — The voice worker uses a supported conversation model and an explicit Spanish synthesis locale.
+
+## Problem
+
+LiveKit Inference lists the worker's Grok 4.1 Fast model as retired. The
+worker also passes `es` to synthesis, while xAI lists regional Spanish
+codes for that model. A connected SIP leg alone cannot prove the assistant
+spoke Spanish or secured agreement to wait.
+
+## Decision
+
+Both worker entry points use Grok 4.3 with reasoning effort `none`.
+The worker maps public language `es` to `es-ES` for synthesis and passes
+`es` to recognition. The business and callback languages are selected
+independently.
+
+## Alternatives considered
+
+- Keep the retired model slug and rely on xAI's redirect. The worker uses
+  [LiveKit Inference](https://docs.livekit.io/agents/models/llm/spacexai/),
+  which lists that slug as retired even though the direct xAI API redirects it.
+- Use automatic language detection for synthesis. An explicit locale preserves
+  the requested pronunciation for short Spanish prompts.
+
+## Consequences
+
+- The voice worker builds and passes its 42 tests. Its tests exercise Spain
+  Spanish synthesis on each leg. The 98 contract tests and six local scheduler
+  tests pass.
+- The platform's Connect me integration suite passes on disposable PostgreSQL 14. The full platform suite has two billing integration failures, reproduced
+  on the unchanged base revision `e68f914`.
+- On November 29, the configured LiveKit Inference project returned the
+  expected classification tool call for a synthetic Spanish reply. It
+  generated audio with `es-ES`, and Spanish recognition matched the
+  synthetic phrase streamed back as PCM. The probe exercised inference only.
+- The production audit found 20 consecutive successful minute-by-minute
+  connect drains, an enabled operator, an active Spanish test rate, and an
+  authenticated LiveKit trunk targeting `sip.telnyx.eu`. The October 23
+  business leg connected and ended before callback dialing. An October 18
+  attempt recorded `routing_denied`.
+
+### Open questions for the scheduled test
+
+- Confirm the deployed worker revision, effective operator flag and spend cap.
+  The portal uses the operator's sign-in. API submission needs a provisioned
+  operator key. The production audit found zero active operator keys.
+- Verify Telnyx's outbound profile for both Spanish destinations, authorized
+  caller IDs, recording settings, and rate coverage. The available CLI returned
+  HTTP 401 on profile inspection.
+- Obtain authorization for two controlled destinations, a Madrid-local window,
+  an expiry and a spend cap. Use one attempt. Confirm the business hears the
+  disclosure, waits, and cannot hear the callback prompt. Press 1 on the mobile
+  and confirm both legs join and clean up on hangup. Compare the ledger with
+  provider records. See the
+  [controlled live validation procedure](../../../../docs/operations.md#controlled-live-validation).
+- Decide whether the operator's narrow calling window is sufficient. The
+  scheduler checks the window each minute and worker startup can add delay.
