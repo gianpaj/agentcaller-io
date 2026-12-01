@@ -108,9 +108,10 @@ export default function WaitlistConfirmation({
   );
 }
 
+// The logo loads from the platform's dev server; run `pnpm dev` to see it.
 WaitlistConfirmation.PreviewProps = {
-  confirmUrl: "https://agentcaller.io/waitlist/confirm?token=preview",
-  siteUrl: "https://agentcaller.io",
+  confirmUrl: "http://localhost:3000/waitlist/confirm?token=preview",
+  siteUrl: "http://localhost:3000",
 } satisfies WaitlistConfirmationProps;
 
 export async function renderWaitlistConfirmation(
