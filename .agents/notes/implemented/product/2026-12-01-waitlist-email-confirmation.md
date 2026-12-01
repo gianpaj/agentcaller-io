@@ -62,6 +62,8 @@ A signup counts once its owner follows a one-time link sent by Resend.
   stays valid for 7 days. There is no global rate limit, so the throttle does
   not stop many different addresses. Retention for unconfirmed rows and a
   privacy notice remain open in `docs/release-readiness.md`.
-- Verified with unit tests for signup, sending and confirmation, the SQL
-  against a throwaway PostgreSQL, and a browser run against a local stand-in
-  for the Resend API. No real email was sent before merge.
+- `pnpm test:waitlist-db` checks the daily limit, expiry, single use, voided
+  tokens and the tokenless-confirmed constraint against a disposable
+  PostgreSQL. Unit tests cover signup, sending and confirmation. A browser run
+  against a local stand-in for the Resend API covered the whole flow. No real
+  email was sent before merge.

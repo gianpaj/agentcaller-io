@@ -14,7 +14,8 @@
     "format": "oxfmt --write . && prettier --write \"**/*.{md,mdx}\"",
     "format:check": "oxfmt --check . && prettier --check \"**/*.{md,mdx}\"",
     "test:connect-db": "node scripts/test-connect-db.mjs",
-    "test:billing-db": "node scripts/test-billing-db.mjs"
+    "test:billing-db": "node scripts/test-billing-db.mjs",
+    "test:waitlist-db": "node scripts/test-waitlist-db.mjs"
   },
   "devDependencies": {
     "oxfmt": "0.70.0",
