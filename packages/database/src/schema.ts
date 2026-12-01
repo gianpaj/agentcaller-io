@@ -1014,12 +1014,22 @@ export const waitlist = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    confirmationTokenHash: text("confirmation_token_hash"),
+    confirmationSentAt: timestamp("confirmation_sent_at", {
+      withTimezone: true,
+    }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   },
   (t) => [
     unique("waitlist_email_key").on(t.email),
+    unique("waitlist_confirmation_token_hash_key").on(t.confirmationTokenHash),
     check(
       "waitlist_email_check",
       sql`${t.email} = lower(btrim(${t.email})) and length(${t.email}) between 3 and 254`,
+    ),
+    check(
+      "waitlist_confirmed_token_check",
+      sql`${t.confirmedAt} is null or ${t.confirmationTokenHash} is null`,
     ),
   ],
 ).enableRLS();
