@@ -148,6 +148,7 @@ describe("mobile business destinations", () => {
     ["ES", "+34612345678"],
     ["IT", "+393331234567"],
     ["IT", "+39333123456"],
+    ["IE", "+353871234567"],
   ])(
     "accepts %s mobile destinations in either scheduling mode",
     (destinationCountry, destination) => {
@@ -188,6 +189,30 @@ describe("mobile business destinations", () => {
 });
 
 describe("portalCallInput deadlines", () => {
+  it("schedules an Irish business call in Dublin with independent languages", () => {
+    expect(
+      portalCallInput(
+        form({
+          destination: "+35312345678",
+          destinationCountry: "IE",
+          language: "en",
+          callbackLanguage: "es",
+          timezone: "Europe/Dublin",
+        }),
+      ),
+    ).toMatchObject({
+      destination: "+35312345678",
+      destinationCountry: "IE",
+      language: "en",
+      task: {
+        callbackNumber: "+34612345678",
+        callbackLanguage: "es",
+        callingWindow: { timezone: "Europe/Dublin", start: "09:00" },
+        expiresAt: "2026-07-02T16:00:00.000Z",
+      },
+    });
+  });
+
   it.each([
     [
       "2026-07-01",
@@ -427,7 +452,7 @@ describe("portalCallInput contract and readable errors", () => {
   it.each([
     ["destination", "+34900123456"],
     ["destinationCountry", "FR"],
-    ["language", "en"],
+    ["language", "fr"],
     ["clientReference", "x".repeat(121)],
     ["maxAmountUsd", "501"],
     ["callbackNumber", "+12025550123"],

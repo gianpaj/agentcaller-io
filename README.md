@@ -36,8 +36,10 @@ contract.
 
 ### Bounded connection task
 
-`connect_me` connects a Spanish or Italian landline or mobile business number
-to a Spanish mobile, with independently configured business and callback languages.
+`connect_me` connects a landline or mobile business number in Spain, Italy, or
+Ireland to a Spanish mobile. The business and callback each use a separately
+chosen language. Irish calls require an active Irish rate card and a verified
+Telnyx route and caller ID.
 Its contract, PostgreSQL attempt/leg ledger, scheduler, worker and private
 press-1 handoff are implemented and tested offline. Operators can use the
 [operator-funded test mode](docs/operations.md#operator-funded-testing)
@@ -73,7 +75,7 @@ The business and mobile remain in separate LiveKit rooms until callback DTMF 1
 and a durable acceptance check. Both AI sessions are silenced before the mobile
 moves into the business room. The worker remains alive to supervise cleanup.
 Recording is disabled. LiveKit AMD plus conversational signals are fallible;
-Spanish/Italian accuracy and all real PSTN behavior remain unverified.
+Live speech accuracy and PSTN behavior remain unverified.
 
 See the [connect-me deployment and controlled test procedure](docs/operations.md)
 and the [decision record](.agents/notes/implemented/telephony/2026-09-18-bounded-connect-me.md).
@@ -335,8 +337,7 @@ an Enterprise LiveKit project, so this project builds from source.
 Each version is tagged with the current commit. Deploy from a clean, committed
 tree; a dirty tree only gets a tree hash, which is hard to trace back. When
 `packages/contracts` changes, deploy the worker before the platform so the
-active worker can parse newly admitted `connect_me` payloads (`callingWindow:
-"now"` and mobile business destinations).
+active worker can parse the platform's accepted `connect_me` payloads.
 
 Production configuration comes from the agent's LiveKit secrets, not
 `apps/voice-agent/.env`. List their names with `lk agent secrets` and change

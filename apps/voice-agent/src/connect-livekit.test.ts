@@ -62,7 +62,8 @@ vi.mock("@livekit/agents", () => {
     output = { setAudioEnabled: vi.fn() };
     agent: any;
     room: any;
-    constructor() {
+    messages: string[] = [];
+    constructor(public options: any) {
       state.sessions.push(this);
     }
     async start(options: any) {
@@ -73,10 +74,11 @@ vi.mock("@livekit/agents", () => {
     async interrupt() {}
     async close() {}
     updateOptions() {}
-    generateReply() {
+    generateReply = vi.fn(() => {
       this.agent.tools.classify.execute({ outcome: state.outcome });
-    }
-    say() {
+    });
+    say(message: string) {
+      this.messages.push(message);
       if (this.room.name === "callback-test")
         queueMicrotask(() => {
           // A different participant cannot accept, even when it sends the right digit.
@@ -96,7 +98,7 @@ vi.mock("@livekit/agents", () => {
       AgentSession: Session,
       Agent: class {
         tools: any;
-        constructor(options: any) {
+        constructor(public options: any) {
           this.tools = options.tools;
         }
       },
@@ -108,7 +110,15 @@ vi.mock("@livekit/agents", () => {
       },
     },
     llm: { tool: (options: any) => options },
-    inference: { STT: class {}, LLM: class {}, TTS: class {} },
+    inference: {
+      STT: class {
+        constructor(public options: any) {}
+      },
+      LLM: class {},
+      TTS: class {
+        constructor(public options: any) {}
+      },
+    },
   };
 });
 vi.mock("livekit-server-sdk", () => {
@@ -359,6 +369,71 @@ it("uses separate Italian business caller ID and Spanish callback", async () => 
   await run();
   expect(state.dials[0][3].fromNumber).toBe("+39061234560");
   expect(state.dials[1][1]).toBe("+34612345678");
+});
+
+function useIrishBusiness() {
+  state.input = {
+    ...state.input,
+    language: "en",
+    destinationCountry: "IE",
+    destination: "+35312345678",
+    task: { ...state.input.task, callbackLanguage: "es" },
+  };
+}
+
+it("speaks English on the Irish leg, joins on press 1, and clears both rooms", async () => {
+  useIrishBusiness();
+  vi.stubEnv("CONNECT_CALLER_ID_IE", "+35312345670");
+  await run();
+  expect(
+    state.dials.map(([trunk, number, , options]) => [
+      trunk,
+      number,
+      options.fromNumber,
+    ]),
+  ).toEqual([
+    ["test", "+35312345678", "+35312345670"],
+    ["test", "+34612345678", "+34911234561"],
+  ]);
+  const [business, callback] = state.sessions;
+  expect(business.options.stt.options.language).toBe("en");
+  expect(business.options.tts.options.language).toBe("en");
+  expect(business.agent.options.instructions).toContain("Speak English");
+  expect(business.generateReply).toHaveBeenCalledWith(
+    expect.objectContaining({
+      instructions: expect.stringContaining("In English"),
+    }),
+  );
+  expect(business.messages[0]).toContain("Please hold while I connect you");
+  expect(callback.options.tts.options.language).toBe("es");
+  expect(callback.messages[0]).toContain("Pulse 1");
+  expect(state.moves).toEqual([
+    ["callback-test", `callback_${state.attemptId}`, "business-test"],
+  ]);
+  expect(state.commands.at(-1)).toMatchObject({
+    action: "finish",
+    reason: "connected",
+  });
+  expect(state.deleted).toEqual(
+    expect.arrayContaining(["business-test", "callback-test"]),
+  );
+});
+
+it("rejects an Irish call before dialing when its caller ID is missing", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  useIrishBusiness();
+  vi.stubEnv("CONNECT_CALLER_ID_IE", undefined);
+  await run();
+  expect(state.dials).toHaveLength(0);
+  expect(state.commands.at(-1)).toMatchObject({
+    action: "finish",
+    reason: "configuration_error",
+  });
+  expect(log).toHaveBeenCalledWith("Connect worker configuration is invalid", {
+    callId: state.callId,
+    attemptId: state.attemptId,
+    fields: ["CONNECT_CALLER_ID_IE"],
+  });
 });
 
 it("keeps a pre-answer disconnect from hiding the definitive busy outcome", async () => {

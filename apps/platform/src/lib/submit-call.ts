@@ -32,8 +32,7 @@ const UNIQUE_VIOLATION = "23505";
 function matchesDestinationCountry(destination: string, country: string) {
   return (
     (country === "ES" && destination.startsWith("+34")) ||
-    (country === "US" && destination.startsWith("+1")) ||
-    (country === "IT" && destination.startsWith("+39"))
+    (country === "US" && destination.startsWith("+1"))
   );
 }
 
@@ -56,7 +55,10 @@ export async function submitCall(
     if (!idempotencyKey || idempotencyKey.length > 128)
       throw new ApiError(400, "Idempotency-Key is required");
     const input = createCallSchema.parse(await request.json());
-    if (!matchesDestinationCountry(input.destination, input.destinationCountry))
+    if (
+      input.task.type !== "connect_me" &&
+      !matchesDestinationCountry(input.destination, input.destinationCountry)
+    )
       throw new ApiError(
         422,
         "Destination does not match the declared country",

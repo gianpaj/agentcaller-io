@@ -202,7 +202,7 @@ export const rateCards = pgTable(
       .where(sql`${table.active}`),
     check(
       "rate_cards_country_check",
-      sql`${table.country} in ('ES','US','IT')`,
+      sql`${table.country} in ('ES','US','IT','IE')`,
     ),
     check(
       "rate_cards_stripe_currency_check",
@@ -250,12 +250,12 @@ export const calls = pgTable(
   (table) => [
     check(
       "calls_destination_country_check",
-      sql`${table.destinationCountry} in ('ES','US','IT')`,
+      sql`${table.destinationCountry} in ('ES','US','IT','IE')`,
     ),
     check("calls_language_check", sql`${table.language} in ('en','es','it')`),
     check(
-      "connect_only_italian",
-      sql`(${table.destinationCountry} <> 'IT' and ${table.language} <> 'it') or ${table.task}->>'type' = 'connect_me'`,
+      "calls_connect_me_country_language_check",
+      sql`(${table.destinationCountry} not in ('IT','IE') and ${table.language} <> 'it') or (${table.task}->>'type') is not distinct from 'connect_me'`,
     ),
     check(
       "connect_no_recording",

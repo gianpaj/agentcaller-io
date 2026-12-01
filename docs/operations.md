@@ -20,9 +20,8 @@ The billing drain returns `{"skipped":"stripe_not_configured"}` while
 ## Connect-me deployment
 
 Apply migrations in order and deploy the bundled voice worker before the
-platform when shared contracts change. Both deployments must use contracts that
-accept `callingWindow: "now"` and the supported mobile destination ranges before
-submitting those calls; an older worker cannot parse those tasks.
+platform when shared contracts change. Both deployments must accept the requested
+business country, language, and calling window.
 
 ### Telephony
 
@@ -30,16 +29,18 @@ Configure the worker's `.env.example` values server-side. Use an authenticated
 LiveKit outbound trunk targeting Telnyx's documented European signaling endpoint
 [`sip.telnyx.eu`](https://sip.telnyx.com/), with SIP credentials and authorized
 caller IDs. Trunks are provisioned separately, never per attempt. Both legs use
-E.164 destinations. Configure `CONNECT_CALLER_ID_ES`, `CONNECT_CALLER_ID_IT`, and
-`CONNECT_CALLBACK_CALLER_ID` separately; none may equal either destination.
+E.164 destinations. Configure `CONNECT_CALLER_ID_ES`, `CONNECT_CALLER_ID_IT`,
+and `CONNECT_CALLBACK_CALLER_ID` separately. Set `CONNECT_CALLER_ID_IE` when
+enabling Irish business calls. Each caller ID must differ from both destinations.
 
 Telnyx lists Spain and Italy for
 [Local Calling](https://support.telnyx.com/en/articles/6622229-pstn-replacement-local-calling-with-telnyx).
 Coverage does not establish account readiness. Associate the SIP connection with
 an [outbound profile](https://support.telnyx.com/en/articles/4320411-more-about-outbound-voice-profiles)
-permitting both countries, including Spain for the mobile leg; additional account
-verification may be required. The dated holaBrisa US/Canada snapshot is not a
-current account check. Its inbound integration does not implement this workflow.
+permitting the business destination and Spain for the callback. Verify that
+`IE` is permitted before activating an Irish rate card. The dated holaBrisa
+US/Canada snapshot is not a current account check. Its inbound integration does
+not implement this workflow.
 
 Same-country routing needs a Telnyx caller-ID number with Local Calling enabled;
 check the specific number's capability. Otherwise use authorized international
@@ -47,6 +48,9 @@ caller IDs under the [Telnyx caller-ID policy](https://support.telnyx.com/en/art
 including valid EEA P-Asserted-Identity requirements. Verify SIP connection
 header/override behavior with Telnyx. Never spoof the mobile or business number.
 The callback mobile is a destination and needs no purchase or port to Telnyx.
+Ireland blocks international traffic that presents spoofed Irish caller IDs.
+Confirm the exact Irish route and caller ID with Telnyx before activation.
+[ComReg caller ID blocking](https://www.comreg.ie/industry/electronic-communications/nuisance-communications/)
 
 ### Rate cards
 
@@ -58,6 +62,12 @@ Current country-level rates cannot prove an actual Telnyx invoice ceiling.
 Missing connection/end observations leave measured cost null; worker loss never
 becomes zero usage. Connect jobs cannot use the legacy single-leg settlement
 helper.
+
+Ireland uses an independent `IE` business rate card and the existing `ES`
+callback rate card. Leave the Irish card inactive until the EU trunk's outbound
+profile, caller ID, consent and disclosure requirements, and costs are verified.
+Set the approved USD connection fee and started-minute fee in micros. Cover
+both geographic and mobile termination with the country rate.
 
 ### Scheduler and logs
 
@@ -161,8 +171,8 @@ retry and spend controls still apply. This mode supports only `connect_me`.
    reserves USD 2.50; use `maxAttempts: 1` with the default USD 5 cap.
    This quote is for personal testing and does not establish actual provider
    costs. Replace it with verified all-in rates before accepting paid calls or
-   relying on it to cover provider charges. Italian destinations need a separate
-   active IT rate card.
+   relying on it to cover provider charges. Italian and Irish business
+   destinations need their own active rate cards.
 
 4. Deploy the platform and voice worker. After authorizing a controlled test,
    save a `connect_me` request from the public
@@ -216,7 +226,12 @@ Spanish callback mobile, caller IDs, business/callback languages, test window,
 expiry and spend cap. First run a single attempt between owned numbers. Verify
 that the business cannot hear callback prompts or DTMF, voicemail cannot accept,
 press 2 stops, press 1 joins, the AI stays silent, and either hangup clears both
-legs. Then test busy/no-answer, voicemail, Spanish/Italian menus and uncertainty,
+legs. For Irish acceptance, schedule one attempt to an authorized Irish number
+in `Europe/Dublin`. Select English for the business and the agreed callback
+language for the Spanish mobile. Confirm the local dial time, English speech,
+the callback language, press-1 handoff, and hangup of both legs.
+
+Then test busy/no-answer, voicemail, menus in each supported language, uncertainty,
 cancellation during each phase, worker termination, dial API timeout, and
 provider-enforced duration limits. Compare both leg timings/costs with provider
 records. Only after these pass should the owner authorize a post-office call.

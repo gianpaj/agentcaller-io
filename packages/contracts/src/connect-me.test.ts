@@ -137,6 +137,16 @@ describe("business destinations", () => {
     ["IT", "+39333123456"],
     ["IT", "+393331234567"],
     ["IT", "+394312345678"],
+    ["IE", "+35312345678"],
+    ["IE", "+353212345678"],
+    ["IE", "+35391234567"],
+    ["IE", "+35340223456"],
+    ["IE", "+3532223456"],
+    ["IE", "+353831234567"],
+    ["IE", "+353851234567"],
+    ["IE", "+353861234567"],
+    ["IE", "+353871234567"],
+    ["IE", "+353891234567"],
   ])(
     "accepts supported %s landlines and mobiles: %s",
     (country, destination) => {
@@ -183,6 +193,21 @@ describe("business destinations", () => {
     ["IT", "+39800123456"],
     ["IT", "+39112"],
     ["IT", "+34612345678"],
+    ["IE", "+3531234567"],
+    ["IE", "+35321234567"],
+    ["IE", "+35393234567"],
+    ["IE", "+353012345678"],
+    ["IE", "+353481234567"],
+    ["IE", "+35389123456"],
+    ["IE", "+3538751234567"],
+    ["IE", "+353890110000"],
+    ["IE", "+353881234567890"],
+    ["IE", "+353818123456"],
+    ["IE", "+3531800123456"],
+    ["IE", "+3531512123456"],
+    ["IE", "+353761234567"],
+    ["IE", "+353112"],
+    ["IE", "+34612345678"],
     ["US", "+12025550123"],
     ["ES", "+34 612 345 678"],
   ])(
@@ -249,12 +274,16 @@ describe("bounded task contract", () => {
   ])("rejects unsupported Spanish destinations %s", (destination) =>
     expect(isBusinessDestination(destination, "ES")).toBe(false),
   );
-  it.each(["+34911234567", "+34701234567", "+34751234567", "+393331234567"])(
-    "rejects callback %s",
-    (callbackNumber) =>
-      expect(
-        connectMeTaskSchema.safeParse({ ...task, callbackNumber }).success,
-      ).toBe(false),
+  it.each([
+    "+34911234567",
+    "+34701234567",
+    "+34751234567",
+    "+393331234567",
+    "+353871234567",
+  ])("rejects callback %s", (callbackNumber) =>
+    expect(
+      connectMeTaskSchema.safeParse({ ...task, callbackNumber }).success,
+    ).toBe(false),
   );
   it("requires a real timezone, explicit hours, deadline and sufficient duration", () => {
     expect(
@@ -345,6 +374,15 @@ describe("bounded task contract", () => {
       createCallSchema.safeParse({
         ...input,
         language: "it",
+        task: { type: "information", questions: ["Opening hours?"] },
+      }).success,
+    ).toBe(false);
+    expect(
+      createCallSchema.safeParse({
+        ...input,
+        destination: "+35312345678",
+        destinationCountry: "IE",
+        language: "en",
         task: { type: "information", questions: ["Opening hours?"] },
       }).success,
     ).toBe(false);
