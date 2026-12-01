@@ -15,8 +15,7 @@ A signup counts once its owner follows a one-time link sent by Resend.
 - The signup action upserts the row with a SHA-256 hash of a 32-byte token and
   `confirmation_sent_at`, in one statement. The upsert skips confirmed
   addresses and addresses emailed in the last 24 hours, so concurrent
-  submits cannot send two emails. Every outcome shows the same message, so the
-  form reveals nothing about who has signed up.
+  submits cannot send two emails. Every outcome shows the same message.
 - If Resend refuses the email, the action clears `confirmation_sent_at`. That
   voids the undelivered token and allows an immediate retry.
 - `/waitlist/confirm` renders a button. Only the button's server action sets
@@ -52,6 +51,10 @@ A signup counts once its owner follows a one-time link sent by Resend.
   override gives `@react-email/ui` the 0.28.2 it ships with, or the preview
   server fails with a host/binary version mismatch.
 - Request logs record the confirm URL with its token.
+- A skipped address returns sooner than a new one, because no email is sent.
+  Timing the form can hint that an address is confirmed. Sending from
+  `after()` would hide the difference but lose the send-failure message, and
+  waitlist membership is not sensitive enough to trade that away.
 - Signups from before this change have no token and stay unconfirmed until
   they sign up again.
 - One inbox gets at most one email a day, so the form cannot be used to keep

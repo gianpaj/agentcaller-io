@@ -68,7 +68,8 @@ export async function joinWaitlist(
     return failed;
   }
 
-  // Skipped addresses get the same answer, so the form never reveals who has joined.
+  // Skipped addresses get the same message. They return sooner, because no
+  // email is rendered or sent, so timing can still hint that one is confirmed.
   const [row] = rows;
   if (!row) return joined;
 
