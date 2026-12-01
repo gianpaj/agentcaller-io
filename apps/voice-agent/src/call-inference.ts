@@ -1,7 +1,16 @@
+import type { CreateCallInput } from "@agentcaller/contracts";
 import { inference } from "@livekit/agents";
 
+type CallLanguage = CreateCallInput["language"];
+
+const synthesisLocales = {
+  en: "en",
+  es: "es-ES",
+  it: "it",
+} satisfies Record<CallLanguage, string>;
+
 export function callInference(
-  language: string,
+  language: CallLanguage,
   voiceId: string | undefined,
   modelOptions: inference.ChatCompletionOptions,
 ) {
@@ -13,7 +22,7 @@ export function callInference(
     }),
     tts: new inference.TTS({
       model: "xai/tts-1",
-      language: language === "es" ? "es-ES" : language,
+      language: synthesisLocales[language],
       voice: voiceId ?? "ara",
     }),
   };

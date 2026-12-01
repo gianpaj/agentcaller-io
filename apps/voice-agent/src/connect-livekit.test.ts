@@ -259,7 +259,7 @@ it("connects an unnamed room before dialing and joins only after callback DTMF",
   });
   expect(state.sessions[0].models.llm.options).toMatchObject({
     model: "xai/grok-4.3",
-    modelOptions: { reasoning_effort: "none" },
+    modelOptions: { temperature: 0.1, reasoning_effort: "none" },
   });
   expect(state.sessions.map((s) => s.models.tts.options.language)).toEqual([
     "es-ES",

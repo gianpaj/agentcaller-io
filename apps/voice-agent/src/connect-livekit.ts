@@ -190,7 +190,7 @@ export async function connectLiveKit(
     () => stop("expired"),
     Math.max(0, Date.parse(task.expiresAt) - Date.now()),
   );
-  const newSession = (language: string, manual = false) => {
+  const newSession = (language: typeof input.language, manual = false) => {
     const s = new voice.AgentSession({
       ...callInference(language, input.voiceId, { temperature: 0.1 }),
       turnDetection: manual ? "manual" : "stt",

@@ -12,9 +12,10 @@ spoke Spanish or secured agreement to wait.
 ## Decision
 
 Both worker entry points use Grok 4.3 with reasoning effort `none`.
-The worker maps public language `es` to `es-ES` for synthesis and passes
-`es` to recognition. The business and callback languages are selected
-independently.
+The worker maps public language `es` to `es-ES` for synthesis on all
+destinations and passes `es` to recognition. The synthesis locale map
+covers every contract language. The business and callback languages are
+selected independently.
 
 ## Alternatives considered
 
@@ -23,14 +24,18 @@ independently.
   which lists that slug as retired even though the direct xAI API redirects it.
 - Use automatic language detection for synthesis. An explicit locale preserves
   the requested pronunciation for short Spanish prompts.
+- Choose a Spanish locale from the destination country. A phone number's
+  country says little about the speaker's preferred accent, especially for
+  US calls. The request lets callers choose a language.
 
-## Consequences
+## Evidence
 
-- The voice worker builds and passes its 42 tests. Its tests exercise Spain
-  Spanish synthesis on each leg. The 98 contract tests and six local scheduler
-  tests pass.
-- The platform's Connect me integration suite passes on disposable PostgreSQL 14. The full platform suite has two billing integration failures, reproduced
-  on the unchanged base revision `e68f914`.
+- The voice worker builds. Offline tests cover Spanish on both Connect me
+  legs and English and Spanish on the single-leg US call path. The 98
+  contract tests and six local scheduler tests pass.
+- The Connect me integration suite passes on disposable PostgreSQL 14.
+  Two billing integration failures also reproduce on base revision `e68f914`.
+
 - On November 29, the configured LiveKit Inference project returned the
   expected classification tool call for a synthetic Spanish reply. It
   generated audio with `es-ES`, and Spanish recognition matched the
@@ -41,7 +46,12 @@ independently.
   business leg connected and ended before callback dialing. An October 18
   attempt recorded `routing_denied`.
 
-### Open questions for the scheduled test
+## Consequences
+
+Adding a contract language requires a synthesis locale at build time. Callers
+that need a different Spanish accent would need a locale choice in the contract.
+
+## Open questions for the scheduled test
 
 - Confirm the deployed worker revision, effective operator flag and spend cap.
   The portal uses the operator's sign-in. API submission needs a provisioned
@@ -57,3 +67,5 @@ independently.
   [controlled live validation procedure](../../../../docs/operations.md#controlled-live-validation).
 - Decide whether the operator's narrow calling window is sufficient. The
   scheduler checks the window each minute and worker startup can add delay.
+- Measure the time from SIP answer to the first audible disclosure. If a
+  LiveKit trace is available, check the time to the first model response too.
