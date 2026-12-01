@@ -280,16 +280,28 @@ portal configuration that is inactive, belongs to the other Stripe mode, or
 enables payment method updates. Invoices charge the card saved through consented
 setup, so card replacement stays in that flow.
 
+## Waitlist
+
+The landing-page form writes each email to the `waitlist` table. Row-level
+security has no policies, so only the platform's `DATABASE_URL` connection and
+the Supabase dashboard can read it. Export the list from the Supabase table
+editor. To delete one person's signup on request, run this in the SQL editor:
+
+```sql
+delete from waitlist where email = lower(btrim('person@example.com'));
+```
+
+Retention, a privacy notice and address confirmation are open items in
+[release readiness](release-readiness.md#6-complete-personal-data-retention-and-deletion).
+
 ## Discovery
 
 Add or remove entries in `apps/platform/src/app/sitemap.ts` when indexable public
 platform pages change. Keep portal pages, login, password recovery, and tenant
-data out of the sitemap. Documentation on a different host belongs in that
-host's sitemap.
+data out of the sitemap. The docs host builds its own sitemap from every page in
+`apps/docs/content/docs`, and its robots.txt points to it.
 
 Keep `/openapi.json` aligned with the public route handlers and shared contracts.
-The legacy root `openapi.yaml` describes the waitlist API and is not the
-platform's API description.
 
 Discovery describes production only. The catalog, `auth.md`, robots and sitemap
 use absolute `https://agentcaller.io` URLs. Previews require Vercel login and
