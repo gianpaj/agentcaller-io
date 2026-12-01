@@ -297,6 +297,13 @@ Links expire after 7 days and work once. Only a SHA-256 hash of each token is
 stored. Request logs record the confirm URL with its token; the token can only
 confirm that one address.
 
+Vercel BotID checks each signup after validation and before anything is stored
+or sent. It runs in Basic mode, which is free. Deep Analysis is stronger: enable
+**Vercel BotID Deep Analysis** under the project's Firewall rules; on Pro it
+costs $1 per 1,000 checks. BotID needs JavaScript in the browser, so form
+posts without it are treated as bots. In local development it reports every
+request as human.
+
 To test locally, use a Resend test key and sign up with
 `delivered@resend.dev`. Preview the template with
 `pnpm --filter @agentcaller/platform email:dev`.

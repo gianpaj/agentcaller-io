@@ -104,8 +104,8 @@ local mocks and a successful conversation do not establish carrier safety.
       period for the `waitlist` table, including unconfirmed rows, and a
       privacy notice on the form. Signups confirm their address by email;
       rows from before 2026-12-01 are unconfirmed. Deletion on request is
-      manual; see [Waitlist](operations.md#waitlist). Add bot protection if
-      fake signups appear.
+      manual; see [Waitlist](operations.md#waitlist). Vercel BotID runs in
+      Basic mode; turn on Deep Analysis if fake signups get through.
 
 Close with an exercised deletion/expiry workflow covering PostgreSQL and every
 provider that stores the pilot's data, including retries and observable failures.

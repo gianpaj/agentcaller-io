@@ -24,7 +24,10 @@ A signup counts once its owner follows a one-time link sent by Resend.
 - The template in `apps/platform/src/emails` uses React Email 6 with the
   landing-page palette repeated in its Tailwind config. The `>ac` icon is a PNG
   in `apps/platform/public`, because Gmail does not display SVG.
-- A hidden decoy field drops bot submissions without a write.
+- A hidden decoy field drops simple bot submissions without a write. Vercel
+  BotID (`checkBotId()` in the action, `initBotId` protecting `POST /`) then
+  blocks other bots before anything is stored or emailed. It runs in the free
+  Basic mode; Deep Analysis is a dashboard switch billed per check.
 - Without `RESEND_API_KEY` and `WAITLIST_EMAIL_FROM`, the form fails before
   writing. Preview deployments share the production database and have no key,
   so they cannot email real addresses.
@@ -40,6 +43,10 @@ A signup counts once its owner follows a one-time link sent by Resend.
 - **Token in the URL fragment.** It would keep the token out of request logs,
   but the page would need JavaScript to confirm. The token can only confirm one
   address and expires, so the query string won.
+- **ALTCHA proof of work.** Self-hosted and free, but it needs a challenge
+  route, a signing secret and a table of used challenges, because each
+  challenge must work once and serverless memory does not persist. BotID
+  needs only a package and one call.
 - **A separate email package.** It would avoid the lint override but add a
   workspace package for one template.
 
@@ -60,9 +67,12 @@ A signup counts once its owner follows a one-time link sent by Resend.
   they sign up again.
 - One inbox gets at most one email a day, so the form cannot be used to keep
   emailing a stranger. A visitor who loses the email uses the first link, which
-  stays valid for 7 days. There is no global rate limit, so the throttle does
-  not stop many different addresses. Retention for unconfirmed rows and a
+  stays valid for 7 days. The throttle does not stop many different
+  addresses; BotID is the check for that. Retention for unconfirmed rows and a
   privacy notice remain open in `docs/release-readiness.md`.
+- The form needs JavaScript in production: BotID treats a post without its
+  client script as a bot. BotID always reports a human in local development,
+  so blocking can only be checked on a Vercel deployment.
 - `pnpm test:waitlist-db` checks the daily limit, expiry, single use, voided
   tokens and the tokenless-confirmed constraint against a disposable
   PostgreSQL. Unit tests cover signup, sending and confirmation. A browser run
