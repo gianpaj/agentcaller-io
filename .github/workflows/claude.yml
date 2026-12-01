@@ -134,9 +134,9 @@ jobs:
             Review the entire PR diff using git diff ${{ needs.review-context.outputs.base }}...${{ needs.review-context.outputs.sha }},
             not just its latest commit. These base and head SHAs are pinned;
             do not use a live PR diff from a newer head or base.
-            This repository has no pull-request CI workflow. Validate the change
-            yourself: run the package-scoped typecheck, lint, and test scripts
-            from AGENTS.md for every package the diff touches. List each command
+            The CI workflow runs the workspace tests. For every package the
+            diff touches, run the package-scoped typecheck, lint, and test
+            scripts from AGENTS.md. List each command
             and its result in the final review. AGENTS.md names known
             pre-existing voice-agent build failures; label them as
             pre-existing rather than attributing them to this PR. If a check
