@@ -48,9 +48,10 @@ caller IDs under the [Telnyx caller-ID policy](https://support.telnyx.com/en/art
 including valid EEA P-Asserted-Identity requirements. Verify SIP connection
 header/override behavior with Telnyx. Never spoof the mobile or business number.
 The callback mobile is a destination and needs no purchase or port to Telnyx.
-Ireland blocks international traffic that presents spoofed Irish caller IDs.
+
 Confirm the exact Irish route and caller ID with Telnyx before activation.
-[ComReg caller ID blocking](https://www.comreg.ie/industry/electronic-communications/nuisance-communications/)
+ComReg's [caller ID blocking rules](https://www.comreg.ie/industry/electronic-communications/nuisance-communications/)
+cover international traffic that presents spoofed Irish caller IDs.
 
 ### Rate cards
 
