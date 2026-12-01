@@ -284,8 +284,8 @@ setup, so card replacement stays in that flow.
 
 Add or remove entries in `apps/platform/src/app/sitemap.ts` when indexable public
 platform pages change. Keep portal pages, login, password recovery, and tenant
-data out of the sitemap. Documentation on a different host belongs in that
-host's sitemap.
+data out of the sitemap. The docs host builds its own sitemap from every page in
+`apps/docs/content/docs`.
 
 Keep `/openapi.json` aligned with the public route handlers and shared contracts.
 
