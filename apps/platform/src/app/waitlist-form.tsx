@@ -1,7 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { joinWaitlist } from "./waitlist-actions";
 
 export function WaitlistForm() {
@@ -10,12 +10,21 @@ export function WaitlistForm() {
     { error: "", joined: false },
     "/",
   );
+  const joinedRef = useRef<HTMLParagraphElement>(null);
+
+  // The confirmation replaces the focused button, so move focus to it and let
+  // screen readers announce it.
+  useEffect(() => {
+    if (state.joined) joinedRef.current?.focus();
+  }, [state.joined]);
 
   if (state.joined)
     return (
       <p
+        ref={joinedRef}
+        tabIndex={-1}
         role="status"
-        className="mt-8 flex items-center gap-2 text-base text-(--signal)"
+        className="mt-8 flex items-center gap-2 text-base text-(--signal) focus:outline-none"
       >
         <Check size={18} aria-hidden="true" />
         You’re on the list. We’ll be in touch.
