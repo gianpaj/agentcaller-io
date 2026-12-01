@@ -11,7 +11,9 @@ spoke Spanish or secured agreement to wait.
 
 ## Decision
 
-Both worker entry points use Grok 4.3 with reasoning effort `none`.
+Both worker entry points use Grok Voice Transcribe 2.0 through
+[LiveKit Inference's `xai/stt-2` model](https://docs.livekit.io/agents/models/stt/spacexai/)
+and Grok 4.3 with reasoning effort `none` for conversation.
 The worker maps public language `es` to `es-ES` for synthesis on all
 destinations and passes `es` to recognition. The synthesis locale map
 covers every contract language. The business and callback languages are
@@ -27,6 +29,8 @@ selected independently.
 - Choose a Spanish locale from the destination country. A phone number's
   country says little about the speaker's preferred accent, especially for
   US calls. The request lets callers choose a language.
+- Connect directly to Grok's transcription WebSocket. LiveKit Inference
+  provides the model through the worker's existing client and credentials.
 
 ## Evidence
 
@@ -38,8 +42,11 @@ selected independently.
 
 - On November 29, the configured LiveKit Inference project returned the
   expected classification tool call for a synthetic Spanish reply. It
-  generated audio with `es-ES`, and Spanish recognition matched the
-  synthetic phrase streamed back as PCM. The probe exercised inference only.
+  generated audio with `es-ES`, and `xai/stt-1` matched the synthetic
+  Spanish phrase streamed back as PCM. The probe exercised inference only.
+- On December 1, the pinned Node SDK streamed synthetic Irish English,
+  Spanish, and Italian speech to `xai/stt-2` in the same project. All
+  three produced the expected transcript and an end-of-speech event.
 - The production audit found 20 consecutive successful minute-by-minute
   connect drains, an enabled operator, an active Spanish test rate, and an
   authenticated LiveKit trunk targeting `sip.telnyx.eu`. The October 23

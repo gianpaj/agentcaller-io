@@ -76,7 +76,7 @@ it.each([
     await worker.entry(ctx);
 
     expect(inference.STT).toHaveBeenCalledExactlyOnceWith({
-      model: "xai/stt-1",
+      model: "xai/stt-2",
       language,
     });
     expect(inference.LLM).toHaveBeenCalledExactlyOnceWith({

@@ -255,6 +255,7 @@ it("connects an unnamed room before dialing and joins only after callback DTMF",
   await run();
   expect(state.roomConnections).toBe(1);
   expect(state.sessions[0].models.stt.options).toMatchObject({
+    model: "xai/stt-2",
     language: "es",
   });
   expect(state.sessions[0].models.llm.options).toMatchObject({
@@ -374,6 +375,7 @@ it("uses separate Italian business caller ID and Spanish callback", async () => 
   expect(state.dials[0][3].fromNumber).toBe("+39061234560");
   expect(state.dials[1][1]).toBe("+34612345678");
   expect(state.sessions[1].models.stt.options).toMatchObject({
+    model: "xai/stt-2",
     language: "es",
   });
   expect(state.sessions[1].models.tts.options).toMatchObject({
