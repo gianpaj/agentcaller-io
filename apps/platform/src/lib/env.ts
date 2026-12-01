@@ -50,6 +50,11 @@ const r2Env = z.object({
   R2_BUCKET: z.string().min(1),
 });
 
+const waitlistEmailEnv = z.object({
+  RESEND_API_KEY: z.string().min(1),
+  WAITLIST_EMAIL_FROM: z.string().min(3),
+});
+
 const stripeEnv = z.object({
   STRIPE_SECRET_KEY: z.string().regex(/^sk_(test|live)_[A-Za-z0-9]+$/),
 });
@@ -136,4 +141,10 @@ export function getLiveKitEnv() {
 
 export function getR2Env() {
   return r2Env.parse(process.env);
+}
+
+/** Returns undefined when the waitlist cannot send confirmation emails. */
+export function getWaitlistEmailEnv(env: Environment = process.env) {
+  const parsed = waitlistEmailEnv.safeParse(env);
+  return parsed.success ? parsed.data : undefined;
 }

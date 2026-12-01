@@ -27,12 +27,16 @@ export function WaitlistForm() {
         className="mt-8 flex items-center gap-2 text-base text-(--signal) focus:outline-none"
       >
         <Check size={18} aria-hidden="true" />
-        You’re on the list. We’ll be in touch.
+        Check your inbox to confirm your email.
       </p>
     );
 
   return (
     <form action={action} className="mt-8 max-w-md">
+      {/* A decoy for bots. People never see it or reach it with the keyboard. */}
+      <div aria-hidden="true" className="absolute -left-[9999px]">
+        <input name="ac_check" tabIndex={-1} autoComplete="off" />
+      </div>
       <div className="flex gap-3 max-[480px]:flex-col">
         <label htmlFor="waitlist-email" className="sr-only">
           Email

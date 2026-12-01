@@ -1,8 +1,16 @@
 "use server";
 
 import { waitlist } from "@agentcaller/database";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { getAppOrigin } from "@/lib/auth-redirect";
 import { database } from "@/lib/database";
+import { getWaitlistEmailEnv } from "@/lib/env";
+import {
+  createConfirmationToken,
+  postgresCode,
+  sendWaitlistConfirmation,
+} from "@/lib/waitlist";
 
 export type WaitlistState = {
   error: string;
@@ -11,33 +19,84 @@ export type WaitlistState = {
 
 const waitlistEmail = z.string().trim().toLowerCase().pipe(z.email().max(254));
 
+const joined: WaitlistState = { error: "", joined: true };
+const failed: WaitlistState = {
+  error: "Could not join the waitlist. Try again.",
+  joined: false,
+};
+
 export async function joinWaitlist(
   _previous: WaitlistState,
   form: FormData,
 ): Promise<WaitlistState> {
+  // People never see this field; bots that fill every input do.
+  if (form.get("ac_check")) return joined;
+
   const email = waitlistEmail.safeParse(form.get("email"));
   if (!email.success)
     return { error: "Enter a valid email address.", joined: false };
 
-  try {
-    // A repeat signup also succeeds, so the form never reveals who has joined.
-    await database()
-      .insert(waitlist)
-      .values({ email: email.data })
-      .onConflictDoNothing({ target: waitlist.email });
-  } catch (error) {
-    // Log only the PostgreSQL code: the wrapped query error carries the email.
-    console.error("Waitlist signup failed", { code: postgresCode(error) });
-    return {
-      error: "Could not join the waitlist. Try again.",
-      joined: false,
-    };
+  const emailEnv = getWaitlistEmailEnv();
+  if (!emailEnv) {
+    console.error("Waitlist confirmation email is not configured");
+    return failed;
   }
 
-  return { error: "", joined: true };
-}
+  const { token, tokenHash } = createConfirmationToken();
+  let rows: { id: string }[];
+  try {
+    rows = await database()
+      .insert(waitlist)
+      .values({
+        email: email.data,
+        confirmationTokenHash: tokenHash,
+        confirmationSentAt: sql`now()`,
+      })
+      .onConflictDoUpdate({
+        target: waitlist.email,
+        set: {
+          confirmationTokenHash: tokenHash,
+          confirmationSentAt: sql`now()`,
+        },
+        // Skip confirmed addresses and any address emailed in the last 10 minutes.
+        setWhere: sql`${waitlist.confirmedAt} is null and (${waitlist.confirmationSentAt} is null or ${waitlist.confirmationSentAt} < now() - interval '10 minutes')`,
+      })
+      .returning({ id: waitlist.id });
+  } catch (error) {
+    console.error("Waitlist signup failed", { code: postgresCode(error) });
+    return failed;
+  }
 
-function postgresCode(error: unknown) {
-  const cause = error instanceof Error ? error.cause : undefined;
-  return cause instanceof Error && "code" in cause ? cause.code : undefined;
+  // Skipped addresses get the same answer, so the form never reveals who has joined.
+  const [row] = rows;
+  if (!row) return joined;
+
+  const origin = getAppOrigin();
+  const confirmUrl = new URL("/waitlist/confirm", origin);
+  confirmUrl.searchParams.set("token", token);
+  const sent = await sendWaitlistConfirmation(emailEnv, {
+    to: email.data,
+    confirmUrl: confirmUrl.toString(),
+    siteUrl: origin,
+  });
+  if (sent) return joined;
+
+  // Clearing the send time voids the undelivered token and allows a retry now.
+  try {
+    await database()
+      .update(waitlist)
+      .set({ confirmationSentAt: null })
+      .where(
+        and(
+          eq(waitlist.id, row.id),
+          eq(waitlist.confirmationTokenHash, tokenHash),
+        ),
+      );
+  } catch (error) {
+    console.error("Waitlist send reset failed", { code: postgresCode(error) });
+  }
+  return {
+    error: "Could not send the confirmation email. Try again.",
+    joined: false,
+  };
 }
