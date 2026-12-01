@@ -1005,3 +1005,21 @@ export const billingAuditEvents = pgTable(
     index("billing_audit_events_index_1").on(t.billingAccountId, t.createdAt),
   ],
 ).enableRLS();
+
+export const waitlist = pgTable(
+  "waitlist",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique("waitlist_email_key").on(t.email),
+    check(
+      "waitlist_email_check",
+      sql`${t.email} = lower(btrim(${t.email})) and length(${t.email}) between 3 and 254`,
+    ),
+  ],
+).enableRLS();

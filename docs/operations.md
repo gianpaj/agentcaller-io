@@ -288,8 +288,6 @@ data out of the sitemap. Documentation on a different host belongs in that
 host's sitemap.
 
 Keep `/openapi.json` aligned with the public route handlers and shared contracts.
-The legacy root `openapi.yaml` describes the waitlist API and is not the
-platform's API description.
 
 Discovery describes production only. The catalog, `auth.md`, robots and sitemap
 use absolute `https://agentcaller.io` URLs. Previews require Vercel login and

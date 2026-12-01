@@ -2,6 +2,7 @@ import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { CallDemo } from "./call-demo";
+import { WaitlistForm } from "./waitlist-form";
 
 const docsUrl = "https://docs.agentcaller.io";
 
@@ -110,21 +111,7 @@ export default function HomePage() {
               other end can answer. Define the task, the language, and the
               limits in one request.
             </p>
-            <div className="mt-8 flex flex-wrap gap-3 max-[480px]:flex-col">
-              <Link
-                href={docsUrl}
-                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-md border border-transparent bg-(--signal) px-4.5 py-3 text-[0.9375rem] font-semibold text-(--void) hover:bg-(--ink)"
-              >
-                Read the API docs
-                <ArrowUpRight size={18} aria-hidden="true" />
-              </Link>
-              <Link
-                href="/app"
-                className="inline-flex min-h-12 items-center justify-center gap-3 rounded-md border border-(--muted) px-4.5 py-3 text-[0.9375rem] font-semibold hover:border-(--ink) hover:bg-(--panel)"
-              >
-                Open control room
-              </Link>
-            </div>
+            <WaitlistForm />
             <p className="mt-6 max-w-[47ch] text-sm leading-[1.65] text-(--muted)">
               <span className="mr-2 font-semibold text-(--ink)">Prototype</span>
               In development. Not ready for unattended production calls or
