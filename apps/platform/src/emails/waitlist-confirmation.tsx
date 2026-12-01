@@ -87,7 +87,7 @@ export default function WaitlistConfirmation({
               </Button>
               <Text className="mt-6 mb-0 text-[14px] leading-[1.6] text-muted">
                 This link expires in 7 days. If you didn’t sign up, ignore this
-                email and you won’t hear from us again.
+                email. Your address stays off the list unless you confirm.
               </Text>
             </Section>
 

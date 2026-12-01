@@ -292,10 +292,10 @@ use a domain verified in Resend. Without both variables the form shows an
 error and stores nothing. Leave them out of Preview: preview deployments use
 the production database and would email real addresses.
 
-Each address gets at most one email every 10 minutes, and confirmed addresses
-get none. Links expire after 7 days and work once. Only a SHA-256 hash of each
-token is stored. Request logs record the confirm URL with its token; the token
-can only confirm that one address.
+Each address gets at most one email a day, and confirmed addresses get none.
+Links expire after 7 days and work once. Only a SHA-256 hash of each token is
+stored. Request logs record the confirm URL with its token; the token can only
+confirm that one address.
 
 To test locally, use a Resend test key and sign up with
 `delivered@resend.dev`. Preview the template with

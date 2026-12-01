@@ -14,7 +14,7 @@ A signup counts once its owner follows a one-time link sent by Resend.
 
 - The signup action upserts the row with a SHA-256 hash of a 32-byte token and
   `confirmation_sent_at`, in one statement. The upsert skips confirmed
-  addresses and addresses emailed in the last 10 minutes, so concurrent
+  addresses and addresses emailed in the last 24 hours, so concurrent
   submits cannot send two emails. Every outcome shows the same message, so the
   form reveals nothing about who has signed up.
 - If Resend refuses the email, the action clears `confirmation_sent_at`. That
@@ -54,8 +54,10 @@ A signup counts once its owner follows a one-time link sent by Resend.
 - Request logs record the confirm URL with its token.
 - Signups from before this change have no token and stay unconfirmed until
   they sign up again.
-- No global rate limit. The per-address throttle stops repeat emails to one
-  inbox; it does not stop many addresses. Retention for unconfirmed rows and a
+- One inbox gets at most one email a day, so the form cannot be used to keep
+  emailing a stranger. A visitor who loses the email uses the first link, which
+  stays valid for 7 days. There is no global rate limit, so the throttle does
+  not stop many different addresses. Retention for unconfirmed rows and a
   privacy notice remain open in `docs/release-readiness.md`.
 - Verified with unit tests for signup, sending and confirmation, the SQL
   against a throwaway PostgreSQL, and a browser run against a local stand-in

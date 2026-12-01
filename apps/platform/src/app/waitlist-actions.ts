@@ -58,8 +58,9 @@ export async function joinWaitlist(
           confirmationTokenHash: tokenHash,
           confirmationSentAt: sql`now()`,
         },
-        // Skip confirmed addresses and any address emailed in the last 10 minutes.
-        setWhere: sql`${waitlist.confirmedAt} is null and (${waitlist.confirmationSentAt} is null or ${waitlist.confirmationSentAt} < now() - interval '10 minutes')`,
+        // Skip confirmed addresses and any address emailed in the last day, so
+        // nobody can use the form to keep emailing someone else's inbox.
+        setWhere: sql`${waitlist.confirmedAt} is null and (${waitlist.confirmationSentAt} is null or ${waitlist.confirmationSentAt} < now() - interval '24 hours')`,
       })
       .returning({ id: waitlist.id });
   } catch (error) {
