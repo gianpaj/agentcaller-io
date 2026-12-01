@@ -101,10 +101,11 @@ local mocks and a successful conversation do not establish carrier safety.
       after provider cleanup and financial reconciliation. Its deletion endpoint
       currently rejects requests; identify which financial facts must survive.
 - [ ] Decide how the landing-page waitlist handles personal data: a retention
-      period for the `waitlist` table, a privacy notice on the form, and
-      address confirmation before anyone on the list is emailed. Deletion on
-      request is manual; see [Waitlist](operations.md#waitlist). Add spam
-      protection if fake signups appear.
+      period for the `waitlist` table, including unconfirmed rows, and a
+      privacy notice on the form. Signups confirm their address by email;
+      rows from before 2026-12-01 are unconfirmed. Deletion on request is
+      manual; see [Waitlist](operations.md#waitlist). Add bot protection if
+      fake signups appear.
 
 Close with an exercised deletion/expiry workflow covering PostgreSQL and every
 provider that stores the pilot's data, including retries and observable failures.

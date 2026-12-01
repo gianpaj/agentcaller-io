@@ -282,16 +282,39 @@ setup, so card replacement stays in that flow.
 
 ## Waitlist
 
-The landing-page form writes each email to the `waitlist` table. Row-level
-security has no policies, so only the platform's `DATABASE_URL` connection and
-the Supabase dashboard can read it. Export the list from the Supabase table
-editor. To delete one person's signup on request, run this in the SQL editor:
+The landing-page form writes each email to the `waitlist` table and sends a
+confirmation link through Resend. A signup counts once `confirmed_at` is set.
+Row-level security has no policies, so only the platform's `DATABASE_URL`
+connection and the Supabase dashboard can read the table.
+
+Set `RESEND_API_KEY` and `WAITLIST_EMAIL_FROM` for Production. The sender must
+use a domain verified in Resend. Without both variables the form shows an
+error and stores nothing. Leave them out of Preview: preview deployments use
+the production database and would email real addresses.
+
+Each address gets at most one email every 10 minutes, and confirmed addresses
+get none. Links expire after 7 days and work once. Only a SHA-256 hash of each
+token is stored. Request logs record the confirm URL with its token; the token
+can only confirm that one address.
+
+To test locally, use a Resend test key and sign up with
+`delivered@resend.dev`. Preview the template with
+`pnpm --filter @agentcaller/platform email:dev`.
+
+Export confirmed signups from the SQL editor:
+
+```sql
+select email, confirmed_at from waitlist
+where confirmed_at is not null order by confirmed_at;
+```
+
+To delete one person's signup on request:
 
 ```sql
 delete from waitlist where email = lower(btrim('person@example.com'));
 ```
 
-Retention, a privacy notice and address confirmation are open items in
+Retention and a privacy notice are open items in
 [release readiness](release-readiness.md#6-complete-personal-data-retention-and-deletion).
 
 ## Discovery

@@ -1,0 +1,62 @@
+# Agent Note: Waitlist email confirmation
+
+Status: implemented — signups confirm their address through an emailed link
+
+## Problem
+
+The landing-page waitlist stored any address typed into the form. Anyone could
+add someone else's address, so the list did not show that its owners asked to
+hear from AgentCaller. Emailing it would reach people who never signed up.
+
+## Decision
+
+A signup counts once its owner follows a one-time link sent by Resend.
+
+- The signup action upserts the row with a SHA-256 hash of a 32-byte token and
+  `confirmation_sent_at`, in one statement. The upsert skips confirmed
+  addresses and addresses emailed in the last 10 minutes, so concurrent
+  submits cannot send two emails. Every outcome shows the same message, so the
+  form reveals nothing about who has signed up.
+- If Resend refuses the email, the action clears `confirmation_sent_at`. That
+  voids the undelivered token and allows an immediate retry.
+- `/waitlist/confirm` renders a button. Only the button's server action sets
+  `confirmed_at` and clears the hash, in one statement that also checks the
+  7-day expiry. Opening the link writes nothing.
+- The template in `apps/platform/src/emails` uses React Email 6 with the
+  landing-page palette repeated in its Tailwind config. The `>ac` icon is a PNG
+  in `apps/platform/public`, because Gmail does not display SVG.
+- A hidden decoy field drops bot submissions without a write.
+- Without `RESEND_API_KEY` and `WAITLIST_EMAIL_FROM`, the form fails before
+  writing. Preview deployments share the production database and have no key,
+  so they cannot email real addresses.
+
+## Alternatives considered
+
+- **Confirm on page load.** One click fewer, but corporate mail scanners open
+  links automatically and would confirm addresses nobody clicked.
+- **Supabase Auth magic links.** No new provider, but every waitlist signup
+  would become an Auth user mixed in with control-room accounts.
+- **Confirm in one batch before the first send.** Nothing to build, but the
+  list would keep unverified addresses until then.
+- **Token in the URL fragment.** It would keep the token out of request logs,
+  but the page would need JavaScript to confirm. The token can only confirm one
+  address and expires, so the query string won.
+- **A separate email package.** It would avoid the lint override but add a
+  workspace package for one template.
+
+## Consequences
+
+- `shadcn/no-unknown-classes` is off for `src/emails/**`: email clients cannot
+  read the site's CSS variables, so templates use their own colour names.
+- `pnpm-workspace.yaml` pins esbuild to 0.27.3 for drizzle-kit. A scoped
+  override gives `@react-email/ui` the 0.28.2 it ships with, or the preview
+  server fails with a host/binary version mismatch.
+- Request logs record the confirm URL with its token.
+- Signups from before this change have no token and stay unconfirmed until
+  they sign up again.
+- No global rate limit. The per-address throttle stops repeat emails to one
+  inbox; it does not stop many addresses. Retention for unconfirmed rows and a
+  privacy notice remain open in `docs/release-readiness.md`.
+- Verified with unit tests for signup, sending and confirmation, the SQL
+  against a throwaway PostgreSQL, and a browser run against a local stand-in
+  for the Resend API. No real email was sent before merge.
