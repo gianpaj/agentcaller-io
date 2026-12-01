@@ -401,7 +401,9 @@ it("speaks English on the Irish leg, joins on press 1, and clears both rooms", a
   expect(business.agent.options.instructions).toContain("Speak English");
   expect(business.generateReply).toHaveBeenCalledWith(
     expect.objectContaining({
-      instructions: expect.stringContaining("In English"),
+      instructions: expect.stringContaining(
+        "In English, introduce yourself as an automated assistant for the caller named in the purpose data",
+      ),
     }),
   );
   expect(business.messages[0]).toContain("Please hold while I connect you");

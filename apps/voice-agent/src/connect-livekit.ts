@@ -416,7 +416,7 @@ export async function connectLiveKit(
         businessSession.updateOptions({ turnDetection: "stt" });
         if (category === "human")
           businessSession.generateReply({
-            instructions: `In ${languageNames[input.language]}, introduce yourself as an automated assistant for the caller, briefly state the purpose, and ask if this person can wait to be connected.`,
+            instructions: `In ${languageNames[input.language]}, introduce yourself as an automated assistant for the caller named in the purpose data, briefly state the purpose, and ask if this person can wait to be connected.`,
           });
         return result;
       },
