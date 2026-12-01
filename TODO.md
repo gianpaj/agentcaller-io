@@ -2,19 +2,21 @@
 
 ## Now
 
-- [ ] Merge PR #15 (skip the billing drain without Stripe). Stops the minute
-      cron returning 503 while `STRIPE_SECRET_KEY` is unset.
 - [ ] Delete unused Vercel env vars on `agentcaller` (production). Nothing
       reads them; the worker keeps the LiveKit values in its LiveKit secrets:
       `WEBHOOK_SIGNING_SECRET`, `LIVEKIT_CALLER_ID_EU`, `LIVEKIT_CALLER_ID_US`,
       `LIVEKIT_SIP_TRUNK_EU`, `LIVEKIT_SIP_TRUNK_US`.
+      `vercel env rm <NAME> production --project agentcaller`
+- [ ] Review and merge PR #25 (restore Spanish voice inference).
+- [ ] Review and merge PR #17 (test Stripe calls without live providers).
+      Run it before trying billing on Preview.
 
 ## Turn on billing
 
 1. Get Stripe keys. Try the whole flow with **test** keys (`sk_test_…`) on
    **Preview** first. Preview also needs `API_KEY_PEPPER` and `CRON_SECRET`
-   (it has only the Supabase and Postgres vars today). Enrollment with live keys
-   is blocked unless `STRIPE_BILLING_ENABLED=true`.
+   (it has only the Supabase, Postgres and waitlist email vars today).
+   Enrollment with live keys is blocked unless `STRIPE_BILLING_ENABLED=true`.
 2. Set these in Vercel:
    - `STRIPE_SECRET_KEY`
    - `STRIPE_WEBHOOK_SECRET`, from a Stripe webhook endpoint pointing at
@@ -43,7 +45,9 @@
 - [ ] Old voice agent prompt (`apps/voice-agent/src/main.ts`) still asks for
       recording consent, but nothing records.
 - [ ] Confirm that an x402 settlement of zero can be skipped (authorization
-      left to lapse) with the facilitator.
+      left to lapse) with the facilitator. Drop this if x402 goes; paid
+      `connect_me` then needs a Stripe path (`connect-policy.ts` blocks it on
+      x402 variable capture).
 
 ## Payments
 
