@@ -280,6 +280,20 @@ portal configuration that is inactive, belongs to the other Stripe mode, or
 enables payment method updates. Invoices charge the card saved through consented
 setup, so card replacement stays in that flow.
 
+## Waitlist
+
+The landing-page form writes each email to the `waitlist` table. Row-level
+security has no policies, so only the platform's `DATABASE_URL` connection and
+the Supabase dashboard can read it. Export the list from the Supabase table
+editor. To delete one person's signup on request, run this in the SQL editor:
+
+```sql
+delete from waitlist where email = lower(btrim('person@example.com'));
+```
+
+Retention, a privacy notice and address confirmation are open items in
+[release readiness](release-readiness.md#6-complete-personal-data-retention-and-deletion).
+
 ## Discovery
 
 Add or remove entries in `apps/platform/src/app/sitemap.ts` when indexable public
