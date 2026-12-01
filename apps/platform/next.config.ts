@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   // self-hosted deployments and conflicts with Vercel's Next.js adapter.
   output: process.env.VERCEL ? undefined : "standalone",
   serverExternalPackages: ["postgres"],
+  // Reuse a visited portal page for 30s on client navigation. Server actions
+  // that call revalidatePath still refresh it immediately.
+  experimental: { staleTimes: { dynamic: 30 } },
   async headers() {
     return [
       {
