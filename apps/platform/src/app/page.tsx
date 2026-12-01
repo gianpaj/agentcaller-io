@@ -72,17 +72,6 @@ export default function HomePage() {
           >
             Docs
           </Link>
-          <Link
-            href="/app"
-            className="flex min-h-11 items-center gap-[0.4rem] hover:text-(--signal)"
-          >
-            Control room
-            <ArrowUpRight
-              size={16}
-              className="max-[480px]:hidden"
-              aria-hidden="true"
-            />
-          </Link>
         </nav>
       </header>
 
