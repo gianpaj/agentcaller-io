@@ -1,6 +1,7 @@
 "use server";
 
 import { waitlist } from "@agentcaller/database";
+import { checkBotId } from "botid/server";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getAppOrigin } from "@/lib/auth-redirect";
@@ -39,6 +40,14 @@ export async function joinWaitlist(
   const emailEnv = getWaitlistEmailEnv();
   if (!emailEnv) {
     console.error("Waitlist confirmation email is not configured");
+    return failed;
+  }
+
+  // Vercel BotID, after the free checks above and before any write or email.
+  // It always reports a human in local development.
+  const { isBot } = await checkBotId();
+  if (isBot) {
+    console.error("Waitlist signup blocked by BotID");
     return failed;
   }
 

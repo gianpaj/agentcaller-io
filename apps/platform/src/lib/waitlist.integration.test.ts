@@ -21,6 +21,9 @@ vi.mock("@/lib/env", () => ({
     WAITLIST_EMAIL_FROM: "AgentCaller <hello@agentcaller.example>",
   }),
 }));
+vi.mock("botid/server", () => ({
+  checkBotId: async () => ({ isBot: false }),
+}));
 vi.mock("@/lib/auth-redirect", () => ({
   getAppOrigin: () => "https://agentcaller.example",
 }));

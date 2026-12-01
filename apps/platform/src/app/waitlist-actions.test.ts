@@ -12,12 +12,14 @@ const mocks = vi.hoisted(() => ({
   where: vi.fn(),
   emailEnv: vi.fn(),
   send: vi.fn(),
+  checkBotId: vi.fn(),
 }));
 
 vi.mock("@/lib/database", () => ({
   database: () => ({ insert: mocks.insert, update: mocks.update }),
 }));
 vi.mock("@/lib/env", () => ({ getWaitlistEmailEnv: mocks.emailEnv }));
+vi.mock("botid/server", () => ({ checkBotId: mocks.checkBotId }));
 vi.mock("@/lib/auth-redirect", () => ({
   getAppOrigin: () => "https://agentcaller.example",
 }));
@@ -62,6 +64,7 @@ describe("joinWaitlist", () => {
     mocks.where.mockResolvedValue(undefined);
     mocks.emailEnv.mockReturnValue(emailEnv);
     mocks.send.mockResolvedValue(true);
+    mocks.checkBotId.mockResolvedValue({ isBot: false });
   });
 
   it("stores a token hash and emails the token to the normalized address", async () => {
@@ -104,6 +107,28 @@ describe("joinWaitlist", () => {
     ).resolves.toEqual({ error: "", joined: true });
     expect(mocks.insert).not.toHaveBeenCalled();
     expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("blocks a bot before writing or emailing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.checkBotId.mockResolvedValue({ isBot: true });
+
+    await expect(
+      joinWaitlist(initial, formWith({ email: "alex@example.com" })),
+    ).resolves.toEqual({
+      error: "Could not join the waitlist. Try again.",
+      joined: false,
+    });
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("skips the bot check for a filled decoy field", async () => {
+    await joinWaitlist(
+      initial,
+      formWith({ email: "alex@example.com", ac_check: "x" }),
+    );
+    expect(mocks.checkBotId).not.toHaveBeenCalled();
   });
 
   it.each(["", "not-an-email", `${"a".repeat(250)}@example.com`])(
