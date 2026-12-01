@@ -30,12 +30,12 @@ export function ConfirmForm({ token }: { token: string }) {
         <h1 className="text-[1.75rem] leading-tight font-semibold tracking-tight sm:text-3xl">
           {state.status === "confirmed"
             ? "You’re on the list"
-            : "This link has expired"}
+            : "This link isn’t valid"}
         </h1>
         <p className="text-base leading-relaxed text-(--muted)">
           {state.status === "confirmed"
             ? "We’ll email you when early API access opens."
-            : "It was already used or is more than 7 days old. Sign up again on the home page to get a new link."}
+            : "If you already confirmed, you’re on the list. Otherwise, use the link in your most recent email, or sign up again on the home page."}
         </p>
         <Link
           href="/"
