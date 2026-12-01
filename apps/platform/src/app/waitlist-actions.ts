@@ -45,7 +45,16 @@ export async function joinWaitlist(
 
   // Vercel BotID, after the free checks above and before any write or email.
   // It always reports a human in local development.
-  const { isBot } = await checkBotId();
+  let isBot: boolean;
+  try {
+    ({ isBot } = await checkBotId());
+  } catch (error) {
+    // An outage or missing Vercel OIDC token fails closed, not to an error page.
+    console.error("Waitlist BotID check failed", {
+      name: error instanceof Error ? error.name : "unknown",
+    });
+    return failed;
+  }
   if (isBot) {
     console.error("Waitlist signup blocked by BotID");
     return failed;

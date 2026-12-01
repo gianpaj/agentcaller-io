@@ -123,6 +123,23 @@ describe("joinWaitlist", () => {
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
+  it("fails closed when the BotID check errors", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.checkBotId.mockRejectedValue(new Error("Must be deployed on Vercel"));
+
+    await expect(
+      joinWaitlist(initial, formWith({ email: "alex@example.com" })),
+    ).resolves.toEqual({
+      error: "Could not join the waitlist. Try again.",
+      joined: false,
+    });
+    expect(log).toHaveBeenCalledWith("Waitlist BotID check failed", {
+      name: "Error",
+    });
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it("skips the bot check for a filled decoy field", async () => {
     await joinWaitlist(
       initial,
