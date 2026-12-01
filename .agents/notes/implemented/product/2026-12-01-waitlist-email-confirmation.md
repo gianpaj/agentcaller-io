@@ -47,9 +47,10 @@ A signup counts once its owner follows a one-time link sent by Resend.
 
 - `shadcn/no-unknown-classes` is off for `src/emails/**`: email clients cannot
   read the site's CSS variables, so templates use their own colour names.
-- `pnpm-workspace.yaml` pins esbuild to 0.27.3 for drizzle-kit. A scoped
-  override gives `@react-email/ui` the 0.28.2 it ships with, or the preview
-  server fails with a host/binary version mismatch.
+- `pnpm-workspace.yaml` pins esbuild to 0.27.3 for drizzle-kit. Scoped
+  overrides give `react-email` and `@react-email/ui` esbuild 0.28.2: 0.27.3
+  breaks the preview server with a host/binary version mismatch and has two
+  advisories fixed in 0.28.1 (SNYK-JS-ESBUILD-17750822 and -17750815).
 - Request logs record the confirm URL with its token.
 - A skipped address returns sooner than a new one, because no email is sent.
   Timing the form can hint that an address is confirmed. Sending from
