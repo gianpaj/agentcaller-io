@@ -29,8 +29,10 @@ A signup counts once its owner follows a one-time link sent by Resend.
   blocks other bots before anything is stored or emailed. It runs in the free
   Basic mode; Deep Analysis is a dashboard switch billed per check.
 - Without `RESEND_API_KEY` and `WAITLIST_EMAIL_FROM`, the form fails before
-  writing. Preview deployments share the production database and have no key,
-  so they cannot email real addresses.
+  writing. Both are set for Production and Preview, so the whole flow can be
+  tried on a preview. Previews share the production database and need a
+  Vercel login, so a preview signup is a real row and a real email from a
+  team member.
 
 ## Alternatives considered
 

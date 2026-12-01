@@ -287,10 +287,11 @@ confirmation link through Resend. A signup counts once `confirmed_at` is set.
 Row-level security has no policies, so only the platform's `DATABASE_URL`
 connection and the Supabase dashboard can read the table.
 
-Set `RESEND_API_KEY` and `WAITLIST_EMAIL_FROM` for Production. The sender must
-use a domain verified in Resend. Without both variables the form shows an
-error and stores nothing. Leave them out of Preview: preview deployments use
-the production database and would email real addresses.
+Set `RESEND_API_KEY` and `WAITLIST_EMAIL_FROM` for Production and Preview. The
+sender must use a domain verified in Resend. Without both variables the form
+shows an error and stores nothing. Preview deployments use the production
+database, so a preview signup stores a real row and sends a real email. Only
+people with a Vercel login can open a preview.
 
 Each address gets at most one email a day, and confirmed addresses get none.
 Links expire after 7 days and work once. Only a SHA-256 hash of each token is
