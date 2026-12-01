@@ -138,24 +138,52 @@ export const connectDispatchSchema = z.object({
 });
 
 export const businessDestinationErrors = {
-  format: "Use international format: +34 or +39 followed by digits only.",
+  format:
+    "Use international format: +34, +39, or +353 followed by digits only.",
   country:
-    "The country code must match the selected country: +34 for Spain or +39 for Italy.",
+    "The country code must match the selected country: +34 for Spain, +39 for Italy, or +353 for Ireland.",
   spanishLength: "Spanish numbers need exactly 9 digits after +34.",
   italianMobileLength:
     "Italian mobile numbers need 9 or 10 digits after +39; numbers starting with 31 or 43 need 10.",
   unsupported:
-    "Use a supported Spanish or Italian landline or mobile number. Premium, service, and emergency numbers are not supported.",
+    "Use an ordinary landline or mobile number. Premium, service, and emergency numbers are not supported.",
 } as const;
 
+const businessCountryCodes: Readonly<Record<string, string>> = {
+  ES: "+34",
+  IT: "+39",
+  IE: "+353",
+};
+
+// ComReg 15/136R4, Appendix 10. Area codes omit the domestic 0.
+const irishLandline = [
+  /^(?:1|21|23|41|42|43|44|46|49|52|53|56|57|59|64|65|66|71|74|90|94)\d{7}$/,
+  /^(?:45|51|61|91)\d{6}$/,
+  /^(?:22|24|25|26|27|28|29|402|404|47|504|505|58|62|63|67|68|69|93|95|96|97|98|99)\d{5}$/,
+];
+const irishMobile = /^8[35679]\d{7}$/;
+const irishDramaMobile = /^890110\d{3}$/;
+
 export function isBusinessDestination(destination: string, country: string) {
-  // Ordinary landlines and mobile ranges only; prefixes do not prove ownership.
-  return country === "ES"
-    ? /^\+34(?:[89][1-8]\d{7}|6\d{8}|7[1-48]\d{7})$/.test(destination)
-    : country === "IT" &&
-        /^\+39(?:0(?!0|878)\d{5,10}|3[2-9]\d{7,8}|(?:31|43)\d{8})$/.test(
-          destination,
-        );
+  // Number ranges establish the type of line. Ownership needs a separate check.
+  switch (country) {
+    case "ES":
+      return /^\+34(?:[89][1-8]\d{7}|6\d{8}|7[1-48]\d{7})$/.test(destination);
+    case "IT":
+      return /^\+39(?:0(?!0|878)\d{5,10}|3[2-9]\d{7,8}|(?:31|43)\d{8})$/.test(
+        destination,
+      );
+    case "IE": {
+      if (!destination.startsWith(businessCountryCodes.IE)) return false;
+      const national = destination.slice(businessCountryCodes.IE.length);
+      return (
+        irishLandline.some((range) => range.test(national)) ||
+        (irishMobile.test(national) && !irishDramaMobile.test(national))
+      );
+    }
+    default:
+      return false;
+  }
 }
 
 export function businessDestinationError(
@@ -163,8 +191,9 @@ export function businessDestinationError(
   country: string,
 ): string | null {
   if (!/^\+\d+$/.test(destination)) return businessDestinationErrors.format;
-  const prefix = country === "ES" ? "+34" : country === "IT" ? "+39" : null;
-  if (!prefix) return businessDestinationErrors.unsupported;
+  if (!Object.hasOwn(businessCountryCodes, country))
+    return businessDestinationErrors.unsupported;
+  const prefix = businessCountryCodes[country];
   if (!destination.startsWith(prefix)) return businessDestinationErrors.country;
   const national = destination.slice(prefix.length);
   if (country === "ES" && national.length !== 9)

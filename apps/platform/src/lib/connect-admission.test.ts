@@ -72,6 +72,7 @@ it("fails closed before accepting payment or dialing through the unsupported sch
 it.each([
   ["ES", "+34612345678"],
   ["IT", "+393331234567"],
+  ["IE", "+353871234567"],
 ])(
   "accepts a %s mobile destination without bypassing funding",
   async (destinationCountry, destination) => {

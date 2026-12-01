@@ -8,7 +8,7 @@ export * from "./connect-me";
 export * from "./agent-auth";
 export * from "./billing";
 
-export const supportedCountries = ["ES", "US", "IT"] as const;
+export const supportedCountries = ["ES", "US", "IT", "IE"] as const;
 export const languages = ["en", "es", "it"] as const;
 export const taskTypes = [
   "reservation",
@@ -93,22 +93,20 @@ function validateCallPolicy(
         path: ["destination"],
         message: destinationError,
       });
-    if (!["es", "it"].includes(input.language))
-      ctx.addIssue({
-        code: "custom",
-        path: ["language"],
-        message: "Business language must be es or it",
-      });
     if (input.maxDurationSeconds < legLimit(input.task, "business"))
       ctx.addIssue({
         code: "custom",
         path: ["maxDurationSeconds"],
         message: "Duration must cover waiting, handoff and conversation",
       });
-  } else if (input.destinationCountry === "IT" || input.language === "it") {
+  } else if (
+    input.destinationCountry === "IT" ||
+    input.destinationCountry === "IE" ||
+    input.language === "it"
+  ) {
     ctx.addIssue({
       code: "custom",
-      message: "Italy and Italian are restricted to connect_me",
+      message: "Italy, Ireland, and Italian are restricted to connect_me",
     });
   }
 }

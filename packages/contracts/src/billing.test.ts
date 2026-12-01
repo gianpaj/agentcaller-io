@@ -78,8 +78,16 @@ describe("card-funded call boundary", () => {
         .success,
     ).toBe(false);
     expect(
-      createStripeCallSchema.safeParse({ ...valid, language: "en" }).success,
+      createStripeCallSchema.safeParse({ ...valid, language: "fr" }).success,
     ).toBe(false);
+    expect(
+      createStripeCallSchema.safeParse({
+        ...valid,
+        destination: "+35312345678",
+        destinationCountry: "IE",
+        language: "en",
+      }).success,
+    ).toBe(true);
   });
   it("requires an offset-resolved scheduling instant", () => {
     for (const instant of ["2026-10-18T12:00:00", "tomorrow", "2026-10-18"])

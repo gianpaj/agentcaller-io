@@ -17,10 +17,13 @@ const fields: Record<string, readonly [string, string]> = {
     "This immediate-call request has expired or has an invalid deadline. Check Recents before opening a new call form.",
   ],
   destination: ["destination", businessDestinationErrors.format],
-  destinationCountry: ["destinationCountry", "Choose Spain or Italy."],
+  destinationCountry: [
+    "destinationCountry",
+    "Choose Spain, Italy, or Ireland.",
+  ],
   language: [
     "language",
-    "Choose Spanish or Italian for the business language.",
+    "Choose English, Spanish, or Italian for the business language.",
   ],
   clientReference: [
     "clientReference",
@@ -54,7 +57,7 @@ const fields: Record<string, readonly [string, string]> = {
   "task.expiresAt": ["expiresAt", "Enter a valid deadline date and time."],
   "task.callingWindow.timezone": [
     "timezone",
-    "Enter a valid timezone, such as Europe/Madrid, Europe/Rome, or Atlantic/Canary.",
+    "Choose a valid timezone for the business.",
   ],
   "task.callingWindow.weekdays": [
     "weekdays",

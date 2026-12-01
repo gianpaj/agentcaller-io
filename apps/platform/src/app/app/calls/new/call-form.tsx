@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type InputHTMLAttributes,
   type ReactNode,
+  type SelectHTMLAttributes,
 } from "react";
 import { CALL_NOW_TTL_MS, type CreateCallInput } from "@agentcaller/contracts";
 import { ZodError } from "zod";
@@ -30,6 +31,12 @@ const timezones = [
   ["Europe/Madrid", "Spain mainland / Balearic Islands"],
   ["Atlantic/Canary", "Canary Islands"],
   ["Europe/Rome", "Italy"],
+  ["Europe/Dublin", "Ireland"],
+] as const;
+const businessCountries = [
+  ["ES", "Spain", "+34"],
+  ["IT", "Italy", "+39"],
+  ["IE", "Ireland (+353)", "+353"],
 ] as const;
 const emptyState: CallFormState = { error: "", fieldErrors: {} };
 const limits = [
@@ -120,6 +127,14 @@ export function CallForm({
   const summaryRef = useRef<HTMLDivElement>(null);
   const confirmCancelRef = useRef<HTMLButtonElement>(null);
   const task = initial?.task.type === "connect_me" ? initial.task : undefined;
+  const [country, setCountry] = useState<string>(
+    initial?.destinationCountry ?? "ES",
+  );
+  const [businessLanguage, setBusinessLanguage] = useState<string | null>(
+    initial?.language ?? null,
+  );
+  const countryCode =
+    businessCountries.find(([value]) => value === country)?.[2] ?? "+34";
   const initialWindow =
     task?.callingWindow !== "now" ? task?.callingWindow : undefined;
   const [scheduleMode, setScheduleMode] = useState(
@@ -225,12 +240,15 @@ export function CallForm({
   function select(
     name: string,
     label: string,
-    value: string,
+    selection: Pick<
+      SelectHTMLAttributes<HTMLSelectElement>,
+      "defaultValue" | "value" | "onChange"
+    >,
     options: readonly (readonly [string, string])[],
   ) {
     return (
       <Field name={name} label={label} error={feedback.fieldErrors[name]}>
-        <select {...control(name)} defaultValue={value}>
+        <select {...control(name)} {...selection}>
           {options.map(([value, text]) => (
             <option key={value} value={value}>
               {text}
@@ -370,23 +388,32 @@ export function CallForm({
               inputMode: "tel",
               required: true,
               defaultValue: initial?.destination,
-              placeholder: "+34… or +39…",
+              placeholder: `${countryCode}…`,
             },
-            "Use a Spanish or Italian landline or mobile number with its country code (+34 or +39), matching the country below. Premium, service, and emergency numbers are not supported.",
+            `Enter the business number with its country code, starting with ${countryCode}.`,
           )}
           {select(
             "destinationCountry",
             "Country",
-            initial?.destinationCountry ?? "ES",
+            {
+              value: country,
+              onChange: (event) => setCountry(event.target.value),
+            },
+            businessCountries.map(([value, name]) => [value, name]),
+          )}
+          {select(
+            "language",
+            "Business language",
+            {
+              value: businessLanguage ?? (country === "IE" ? "en" : "es"),
+              onChange: (event) => setBusinessLanguage(event.target.value),
+            },
             [
-              ["ES", "Spain"],
-              ["IT", "Italy"],
+              ["es", "Spanish"],
+              ["it", "Italian"],
+              ["en", "English"],
             ],
           )}
-          {select("language", "Business language", initial?.language ?? "es", [
-            ["es", "Spanish"],
-            ["it", "Italian"],
-          ])}
           <Field
             name="purpose"
             label="Purpose"
@@ -417,7 +444,7 @@ export function CallForm({
           {select(
             "callbackLanguage",
             "Your callback language",
-            task?.callbackLanguage ?? "es",
+            { defaultValue: task?.callbackLanguage ?? "es" },
             [
               ["es", "Spanish"],
               ["it", "Italian"],
