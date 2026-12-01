@@ -355,6 +355,7 @@ pnpm typecheck
 pnpm test
 pnpm test:connect-db # isolated disposable PostgreSQL; requires Docker
 pnpm test:billing-db # isolated onboarding/migration PostgreSQL tests
+pnpm test:waitlist-db # waitlist throttle, expiry and single-use links
 pnpm format:check
 pnpm build
 ```

@@ -11,7 +11,8 @@ function toOrigin(value: string) {
   return url.origin;
 }
 
-export function getAuthCallbackUrl(env: AuthRedirectEnv = process.env) {
+/** The origin for absolute links back to this deployment. */
+export function getAppOrigin(env: AuthRedirectEnv = process.env) {
   const productionUrl =
     env.VERCEL_ENV === "production"
       ? env.VERCEL_PROJECT_PRODUCTION_URL
@@ -24,7 +25,11 @@ export function getAuthCallbackUrl(env: AuthRedirectEnv = process.env) {
     env.VERCEL_URL ||
     "http://localhost:3000";
 
-  return new URL("/auth/callback", toOrigin(baseUrl)).toString();
+  return toOrigin(baseUrl);
+}
+
+export function getAuthCallbackUrl(env: AuthRedirectEnv = process.env) {
+  return new URL("/auth/callback", getAppOrigin(env)).toString();
 }
 
 export function getPasswordRecoveryCallbackUrl(

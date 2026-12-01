@@ -6,5 +6,13 @@
     "shadcn/no-inline-styles": "error",
     "shadcn/require-static-classes": "error",
     "shadcn/no-unknown-classes": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/emails/**"],
+      "rules": {
+        "shadcn/no-unknown-classes": "off"
+      }
+    }
+  ]
 }

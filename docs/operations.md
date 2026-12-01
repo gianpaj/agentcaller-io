@@ -282,16 +282,47 @@ setup, so card replacement stays in that flow.
 
 ## Waitlist
 
-The landing-page form writes each email to the `waitlist` table. Row-level
-security has no policies, so only the platform's `DATABASE_URL` connection and
-the Supabase dashboard can read it. Export the list from the Supabase table
-editor. To delete one person's signup on request, run this in the SQL editor:
+The landing-page form writes each email to the `waitlist` table and sends a
+confirmation link through Resend. A signup counts once `confirmed_at` is set.
+Row-level security has no policies, so only the platform's `DATABASE_URL`
+connection and the Supabase dashboard can read the table.
+
+Set `RESEND_API_KEY` and `WAITLIST_EMAIL_FROM` for Production and Preview. The
+sender must use a domain verified in Resend. Without both variables the form
+shows an error and stores nothing. Preview deployments use the production
+database, so a preview signup stores a real row and sends a real email. Only
+people with a Vercel login can open a preview.
+
+Each address gets at most one email a day, and confirmed addresses get none.
+Links expire after 7 days and work once. Only a SHA-256 hash of each token is
+stored. Request logs record the confirm URL with its token; the token can only
+confirm that one address.
+
+Vercel BotID checks each signup after validation and before anything is stored
+or sent. It runs in Basic mode, which is free. Deep Analysis is stronger: enable
+**Vercel BotID Deep Analysis** under the project's Firewall rules; on Pro it
+costs $1 per 1,000 checks. BotID needs JavaScript in the browser, so form
+posts without it are treated as bots. In local development it reports every
+request as human.
+
+To test locally, use a Resend test key and sign up with
+`delivered@resend.dev`. Preview the template with
+`pnpm --filter @agentcaller/platform email:dev`.
+
+Export confirmed signups from the SQL editor:
+
+```sql
+select email, confirmed_at from waitlist
+where confirmed_at is not null order by confirmed_at;
+```
+
+To delete one person's signup on request:
 
 ```sql
 delete from waitlist where email = lower(btrim('person@example.com'));
 ```
 
-Retention, a privacy notice and address confirmation are open items in
+Retention and a privacy notice are open items in
 [release readiness](release-readiness.md#6-complete-personal-data-retention-and-deletion).
 
 ## Discovery
