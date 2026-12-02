@@ -3,7 +3,7 @@
 import { CreditCard, History, Phone, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type ComponentProps } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 
 const destinations = [
   { href: "/app", label: "Recents", Icon: History },
@@ -47,20 +47,31 @@ export function CallNavigation() {
 }
 
 /**
- * Prefetches the full page once the user shows intent, not on render. Intent
- * belongs to the current page, so the link drops back to the default prefetch
- * after any navigation instead of staying a full prefetch for the session.
+ * Prefetches the full page while the user shows intent: a pointer resting on
+ * the link, focus or touch. Intent ends when the pointer leaves, focus moves or
+ * the page changes, so a link never stays a full prefetch that Next.js would
+ * refetch after every navigation.
  */
 function NavLink(props: ComponentProps<typeof Link>) {
   const pathname = usePathname();
   const [intentAt, setIntentAt] = useState<string | null>(null);
+  const dwell = useRef<number | undefined>(undefined);
   const show = () => setIntentAt(pathname);
+  const hide = () => {
+    window.clearTimeout(dwell.current);
+    setIntentAt(null);
+  };
   return (
     <Link
       {...props}
       prefetch={intentAt === pathname ? true : null}
-      onMouseEnter={show}
+      // Skip links the pointer only crosses on its way to another tab.
+      onMouseEnter={() => {
+        dwell.current = window.setTimeout(show, 80);
+      }}
+      onMouseLeave={hide}
       onFocus={show}
+      onBlur={hide}
       onTouchStart={show}
     />
   );
