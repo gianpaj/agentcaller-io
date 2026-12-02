@@ -46,14 +46,19 @@ export function CallNavigation() {
   );
 }
 
-/** Prefetches the full page once the user shows intent, not on render. */
+/**
+ * Prefetches the full page once the user shows intent, not on render. Intent
+ * belongs to the current page, so the link drops back to the default prefetch
+ * after any navigation instead of staying a full prefetch for the session.
+ */
 function NavLink(props: ComponentProps<typeof Link>) {
-  const [intent, setIntent] = useState(false);
-  const show = () => setIntent(true);
+  const pathname = usePathname();
+  const [intentAt, setIntentAt] = useState<string | null>(null);
+  const show = () => setIntentAt(pathname);
   return (
     <Link
       {...props}
-      prefetch={intent ? true : null}
+      prefetch={intentAt === pathname ? true : null}
       onMouseEnter={show}
       onFocus={show}
       onTouchStart={show}
