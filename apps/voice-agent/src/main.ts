@@ -1,7 +1,8 @@
 import { cli, defineAgent, voice, ServerOptions } from "@livekit/agents";
 import {
   connectDispatchSchema,
-  createCallSchema,
+  taskDispatchSchema,
+  type CreateCallInput,
 } from "@agentcaller/contracts";
 import { dirname, resolve } from "node:path";
 import { loadEnvFile } from "node:process";
@@ -13,11 +14,17 @@ import { reportEvent, type TranscriptEntry } from "./platform.js";
 import { connectLiveKit } from "./connect-livekit.js";
 import { sipFailure } from "./connect-flow.js";
 import { callInference } from "./call-inference.js";
+import { setupLangfuse } from "./telemetry.js";
 
-const dispatchSchema = z.object({
-  callId: z.uuid(),
-  input: createCallSchema,
-  region: z.enum(["eu", "us"]),
+// Queued jobs from an older platform still run with redacted tracing.
+const jobFundingSource = taskDispatchSchema.shape.fundingSource
+  .optional()
+  .catch(undefined);
+const taskJobSchema = taskDispatchSchema.extend({
+  fundingSource: jobFundingSource,
+});
+const connectJobSchema = connectDispatchSchema.extend({
+  fundingSource: jobFundingSource,
 });
 
 /**
@@ -25,7 +32,7 @@ const dispatchSchema = z.object({
  * `specialRequests` or question from reading as further instructions and overriding the
  * guardrails below, which bound what the agent may do on a live, billed phone call.
  */
-function instructions(input: z.infer<typeof createCallSchema>) {
+function instructions(input: CreateCallInput) {
   const language = input.language === "es" ? "Spanish" : "English";
   return [
     `You are AgentCaller, an automated phone assistant. Speak ${language}.`,
@@ -70,13 +77,22 @@ function transcriptFrom(session: voice.AgentSession): TranscriptEntry[] {
 export default defineAgent({
   entry: async (ctx) => {
     const raw = JSON.parse(ctx.job.metadata);
-    if (raw.kind === "connect_me") {
-      const job = connectDispatchSchema.parse(raw);
-      await connectLiveKit(ctx, job.callId, job.attemptId);
+    const metadata = (
+      raw?.kind === "connect_me" ? connectJobSchema : taskJobSchema
+    ).parse(raw);
+    const { callId, fundingSource } = metadata;
+    const provider = setupLangfuse({
+      callId,
+      fundingSource,
+      kind: "kind" in metadata ? metadata.kind : metadata.input.task.type,
+      region: "region" in metadata ? metadata.region : "eu",
+    });
+    const flushTraces = provider && (() => provider.forceFlush());
+
+    if ("kind" in metadata) {
+      await connectLiveKit(ctx, callId, metadata.attemptId, flushTraces);
       return;
     }
-    const metadata = dispatchSchema.parse(raw);
-    const { callId } = metadata;
     if (metadata.input.task.type === "connect_me")
       throw new Error("connect_me requires a durable attempt dispatch");
     const legacyEnv = z
@@ -141,8 +157,12 @@ export default defineAgent({
     };
 
     ctx.addShutdownCallback(async () => {
-      await rooms.deleteRoom(roomName).catch(() => {});
-      await reportTerminal("call.completed", { reason: "call_ended" });
+      try {
+        await rooms.deleteRoom(roomName).catch(() => {});
+        await reportTerminal("call.completed", { reason: "call_ended" });
+      } finally {
+        await flushTraces?.();
+      }
     });
 
     try {

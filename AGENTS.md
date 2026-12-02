@@ -86,10 +86,13 @@ requires it.
 - Scope every client-facing query by tenant.
 - Never log secrets, payment payloads, full task data, transcripts, or recording
   URLs.
+- The voice worker may export instructions, transcripts, and tool inputs and
+  outputs to the EU Langfuse project for operator-funded calls only. All other
+  Langfuse traces omit call content.
 - Do not record before consent is captured in application state. If recording is
   absent, remove recording claims from product documentation.
 - Make retention and deletion deterministic, observable, and retryable across
-  PostgreSQL, R2, LiveKit, and telephony providers.
+  PostgreSQL, R2, LiveKit, Langfuse, and telephony providers.
 - Preserve per-client webhook secrets, raw-body signatures, replay protection,
   HTTPS-only delivery, redirect blocking, and private-network rejection.
 - Revisit destination, consent, disclosure, recording, and caller-ID rules before

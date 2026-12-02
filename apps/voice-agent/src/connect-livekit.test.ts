@@ -66,6 +66,7 @@ vi.mock("@livekit/agents", () => {
     agent: any;
     room: any;
     messages: string[] = [];
+    closeCount = 0;
     constructor(public options: { stt: Model; llm: Model; tts: Model }) {
       state.sessions.push(this);
     }
@@ -75,7 +76,9 @@ vi.mock("@livekit/agents", () => {
       expect(options.record).toBe(false);
     }
     async interrupt() {}
-    async close() {}
+    async close() {
+      this.closeCount++;
+    }
     updateOptions() {}
     generateReply = vi.fn(() => {
       this.agent.tools.classify.execute({ outcome: state.outcome });
@@ -237,9 +240,14 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
-async function run(seconds = 1, assignedRoom = "business-test") {
+async function run(
+  seconds = 1,
+  assignedRoom = "business-test",
+  flushTraces?: () => Promise<void>,
+) {
   const room = new Room();
   Object.assign(room, { name: undefined });
+  const shutdown = vi.fn<(callback: () => Promise<void>) => void>();
   const ctx = {
     room,
     job: { room: { name: assignedRoom } },
@@ -247,12 +255,28 @@ async function run(seconds = 1, assignedRoom = "business-test") {
       state.roomConnections++;
       Object.assign(room, { name: assignedRoom });
     },
-    addShutdownCallback: () => {},
+    addShutdownCallback: shutdown,
   } as unknown as JobContext;
-  const result = connectLiveKit(ctx, state.callId, state.attemptId);
+  const result = connectLiveKit(
+    ctx,
+    state.callId,
+    state.attemptId,
+    flushTraces,
+  );
   await vi.advanceTimersByTimeAsync(seconds * 1000);
   await result;
+  return shutdown;
 }
+it("flushes traces after shutdown closes both sessions", async () => {
+  const flushTraces = vi.fn(async () => {
+    expect(state.sessions.map((session) => session.closeCount)).toEqual([2, 2]);
+  });
+  const shutdown = await run(1, "business-test", flushTraces);
+  expect(shutdown).toHaveBeenCalledOnce();
+  expect(flushTraces).not.toHaveBeenCalled();
+  await shutdown.mock.calls[0]![0]();
+  expect(flushTraces).toHaveBeenCalledOnce();
+});
 it("connects an unnamed room before dialing and joins only after callback DTMF", async () => {
   await run();
   expect(state.roomConnections).toBe(1);
