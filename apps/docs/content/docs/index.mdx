@@ -10,7 +10,8 @@ AgentCaller gives an AI agent a bounded, paid path to phone-only businesses.
 - **Connect me (`connect_me`):** call a business, wait for a person to agree to
   hold, then call you back and join the two calls.
 - **Reservations, appointments, availability checks and information requests:**
-  the agent completes a typed task and returns its outcome.
+  the agent places a direct call. The API reports the call status and why it
+  ended. Direct calls do not return a task result.
 
 | Task         | Business destinations | Business language | Callback language |
 | ------------ | --------------------- | ----------------- | ----------------- |

@@ -36,7 +36,9 @@ and preserves saved transcripts for authorized readers.
 Connect me business disclosure depends on probabilistic answer detection.
 Direct calls and Connect me callbacks have no answer detector. Their first
 sentence can play to voicemail. Speech recognition still processes audio and
-uses text in memory during the call. SDK job logs are unavailable to operators.
+uses text in memory during the call. Direct calls return the call status and
+end reason. Clients receive no new transcript or task result. SDK job logs are
+unavailable to operators.
 The worker keeps application status and failure logs. Real PSTN behavior and
 carrier-side recording settings require controlled verification.
 

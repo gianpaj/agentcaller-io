@@ -129,12 +129,12 @@ redial rather than pretending participant identity is idempotency.
 
 LiveKit answer detection runs on the Connect me business leg. If it reports
 voicemail or an uncertain answer, the worker stays silent and stops. A clear
-menu may get a DTMF digit within the job's existing limit. The worker stays
-silent and checks the next answer before playing the disclosure. Once it
-detects a human, the worker plays the full disclosure in the selected language
-before asking the person to wait. Short greetings, hold music and multilingual
-menus can still cause classification errors. Test each supported language with
-controlled human, menu and voicemail scenarios.
+menu may get a DTMF digit within the job's limit. After a digit, the worker
+stays silent and keeps listening through detection timeouts until the total
+business wait expires. Once it detects a human, it plays the full disclosure
+in the selected language before asking the person to wait. Short greetings,
+hold music and multilingual menus can still cause classification errors. Test
+each supported language with controlled human, menu and voicemail scenarios.
 
 The callback uses its own language. Its press-1 prompt follows the disclosure.
 Only DTMF 1 from the callback SIP participant after the disclosure can accept.
