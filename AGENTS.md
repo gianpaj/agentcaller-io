@@ -86,6 +86,9 @@ requires it.
 - Scope every client-facing query by tenant.
 - Never log secrets, payment payloads, full task data, transcripts, or recording
   URLs.
+- The voice worker may export instructions, transcripts, and tool inputs and
+  outputs to the EU Langfuse project for operator-funded calls only. All other
+  Langfuse traces omit call content.
 - Do not record before consent is captured in application state. If recording is
   absent, remove recording claims from product documentation.
 - Make retention and deletion deterministic, observable, and retryable across

@@ -136,6 +136,45 @@ SIP answer cannot accept. The private-room join follows
 [LiveKit's warm transfer workflow](https://docs.livekit.io/telephony/features/transfers/warm/)
 and requires working `moveParticipant` support in the deployed LiveKit project.
 
+## Langfuse tracing
+
+Use the EU Langfuse project at `https://cloud.langfuse.com` for both voice
+worker regions. In **Project Settings → Data Retention**, set the project to
+90 days before enabling export. Choose a plan that supports automatic
+retention. The data access window only controls how far back you can query.
+See [Langfuse data retention](https://langfuse.com/docs/administration/data-retention).
+
+Add these LiveKit Cloud agent secrets to the EU and US workers. Run the
+command once per deployed agent ID with a secrets file outside the repository.
+
+- `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` from the EU project
+- `LANGFUSE_BASE_URL=https://cloud.langfuse.com`
+
+```bash
+lk agent update-secrets --id "$agent_id" --secrets-file "$langfuse_secrets_file"
+```
+
+Changing secrets rolls the worker. Langfuse export is disabled if any of the
+three values is missing. Leave `LIVEKIT_TELEMETRY_ALLOW_PII` unset. Check the
+LiveKit Cloud project's Observability settings. Project PII redaction
+overrides the worker's policy, so it must be off for operator content to
+reach Langfuse.
+See [LiveKit agent secrets](https://docs.livekit.io/deploy/agents/secrets/) and
+[LiveKit PII redaction](https://docs.livekit.io/testing/observability/pii-redaction/).
+
+Find a call by its Langfuse session ID, which matches the call ID across
+attempts. Traces include funding source, task type, region, timing, model
+usage, tool names and error status, and AMD outcomes. Operator-funded calls
+can also include instructions, transcripts, and tool inputs and outputs,
+including speech from the business. Stripe, x402, and jobs with missing or
+unknown funding metadata export traces with call content stripped. The worker
+omits room names and does not add destination numbers as trace attributes.
+
+Deleting an operator call from AgentCaller leaves its Langfuse traces in the
+project until retention cleanup. For earlier removal, use the call ID as
+`sessionId` to look up and delete all traces for that session.
+See [Langfuse session trace deletion](https://langfuse.com/docs/administration/data-deletion#delete-session-traces).
+
 ## Operator-funded testing
 
 The platform pays Telnyx, LiveKit and inference charges. `not_required` means no

@@ -138,6 +138,19 @@ export const callStates = [
   "cancelled",
 ] as const;
 export const fundingSources = ["x402", "operator", "stripe_postpaid"] as const;
+const dispatchBaseSchema = z.object({
+  callId: z.uuid(),
+  fundingSource: z.enum(fundingSources),
+});
+export const taskDispatchSchema = dispatchBaseSchema.extend({
+  input: createCallSchema,
+  region: z.enum(["eu", "us"]),
+});
+export const connectDispatchSchema = dispatchBaseSchema.extend({
+  attemptId: z.uuid(),
+  kind: z.literal("connect_me"),
+});
+
 export const paymentStates = [
   "not_required",
   "authorized",
