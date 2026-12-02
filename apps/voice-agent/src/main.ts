@@ -151,6 +151,7 @@ export default defineAgent({
       await reportTerminal("call.completed", { reason: "call_ended" });
     });
 
+    let stage = "dial";
     try {
       await sip.createSipParticipant(
         metadata.region === "eu"
@@ -170,10 +171,13 @@ export default defineAgent({
         },
       );
       startedAt = Date.now();
+      stage = "session_start";
       roomIO.start();
       await session.start({ agent, record: false });
       await reportEvent(callId, { type: "call.in_progress" });
+      stage = "disclosure";
       await playDisclosure(session, metadata.input.language);
+      stage = "opening_reply";
       session.clearUserTurn();
       const opening = session.generateReply({
         instructions:
@@ -187,17 +191,20 @@ export default defineAgent({
         await rooms.deleteRoom(roomName).catch(() => {});
         return;
       }
-      console.error("Voice session failed for", callId);
-      const terminal = reportTerminal("call.failed", {
-        // Before the answer, report the SIP result so busy and no-answer are told apart from
-        // routing or platform failures, which are not billed.
-        reason:
-          startedAt === undefined
-            ? sipFailure(
-                error instanceof SipCallError ? error.sipStatusCode : undefined,
-              )
-            : "agent_session_failed",
+      // Before answer, keep busy and no-answer distinct from routing or worker failures.
+      const sipStatusCode =
+        error instanceof SipCallError ? error.sipStatusCode : undefined;
+      const reason =
+        startedAt === undefined
+          ? sipFailure(sipStatusCode)
+          : "agent_session_failed";
+      console.error("Voice session failed", {
+        callId,
+        stage,
+        reason,
+        ...(sipStatusCode === undefined ? {} : { sipStatusCode }),
       });
+      const terminal = reportTerminal("call.failed", { reason });
       await rooms.deleteRoom(roomName).catch(() => {});
       await terminal;
       throw new Error("Voice session failed");

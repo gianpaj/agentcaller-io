@@ -54,6 +54,7 @@ vi.mock("@livekit/agents", () => ({
 }));
 
 vi.mock("livekit-server-sdk", () => ({
+  SipCallError: class extends Error {},
   SipClient: class {
     async createSipParticipant() {}
   },
@@ -262,6 +263,11 @@ it.each([
       expect(mocks.generateReply).not.toHaveBeenCalled();
       expect(mocks.updateOptions).not.toHaveBeenCalled();
       expect(mocks.deleteRoom).toHaveBeenCalledWith("test-room");
+      expect(error).toHaveBeenCalledWith("Voice session failed", {
+        callId: "00000000-0000-4000-8000-000000000001",
+        stage: "disclosure",
+        reason: "agent_session_failed",
+      });
       expect(reportEvent).toHaveBeenLastCalledWith(
         "00000000-0000-4000-8000-000000000001",
         {
