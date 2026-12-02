@@ -494,10 +494,11 @@ export async function connectLiveKit(
           await playDisclosure(session, task.callbackLanguage);
           abort.signal.throwIfAborted();
           callbackRoom.on(RoomEvent.DtmfReceived, dtmf);
-          session.say(callbackMessage[task.callbackLanguage], {
+          const prompt = session.say(callbackMessage[task.callbackLanguage], {
             allowInterruptions: false,
             addToChatCtx: false,
           });
+          await Promise.race([choice, prompt.waitForPlayout()]);
           return await bounded(
             choice,
             task.acceptanceSeconds,

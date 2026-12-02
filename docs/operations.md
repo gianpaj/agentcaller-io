@@ -138,6 +138,8 @@ controlled human, menu and voicemail scenarios.
 
 The callback uses its own language. Its press-1 prompt follows the disclosure.
 Only DTMF 1 from the callback SIP participant after the disclosure can accept.
+The response timer starts when the prompt finishes. The handoff and SIP leg
+limits still apply while the worker is speaking and waiting.
 The callback has no answer detector, so its prompt can reach a mailbox.
 The private-room join follows
 [LiveKit's warm transfer workflow](https://docs.livekit.io/telephony/features/transfers/warm/)

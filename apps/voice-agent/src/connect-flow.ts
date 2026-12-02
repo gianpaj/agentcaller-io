@@ -88,12 +88,7 @@ export async function runConnectFlow(
         await io.informBusiness();
         await permit("dial", { leg: "callback" });
         await io.dial("callback");
-        const accepted = await bounded(
-          io.acceptCallback(),
-          task.acceptanceSeconds,
-          io.signal,
-          "callback_timeout",
-        );
+        const accepted = await io.acceptCallback();
         if (!accepted) throw new CallStopped("callback_declined");
         await permit("accept");
         await io.silence();

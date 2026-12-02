@@ -10,6 +10,9 @@ const state = vi.hoisted(() => ({
   deleted: [] as string[],
   digit: "1",
   earlyDigit: "",
+  callbackDisclosureMs: 0,
+  callbackPromptMs: 0,
+  callbackDigitDelayMs: 0,
   answers: [] as Array<{
     category: string;
     transcript?: string;
@@ -114,10 +117,14 @@ vi.mock("@livekit/agents", () => {
       expect(options.allowInterruptions).toBe(false);
       this.messages.push(message);
       this.sequence.push(message);
+      let playoutMs = 0;
       if (this.room.name === "callback-test") {
-        const digit =
-          this.messages.length === 1 ? state.earlyDigit : state.digit;
-        queueMicrotask(() => {
+        const isDisclosure = this.messages.length === 1;
+        const digit = isDisclosure ? state.earlyDigit : state.digit;
+        playoutMs = isDisclosure
+          ? state.callbackDisclosureMs
+          : state.callbackPromptMs;
+        const emitDigits = () => {
           // A different participant cannot accept, even when it sends the right digit.
           this.room.emit("dtmfReceived", 1, "1", {
             identity: "business_intruder",
@@ -126,12 +133,22 @@ vi.mock("@livekit/agents", () => {
             this.room.emit("dtmfReceived", Number(digit), digit, {
               identity: `callback_${state.attemptId}`,
             });
-        });
+        };
+        if (!isDisclosure && state.callbackDigitDelayMs) {
+          setTimeout(emitDigits, state.callbackDigitDelayMs);
+        } else {
+          queueMicrotask(emitDigits);
+        }
       }
       return {
         interrupted: false,
         exception: () => undefined,
-        waitForPlayout: async () => this.sequence.push("playout"),
+        waitForPlayout: async () => {
+          if (playoutMs) {
+            await new Promise((resolve) => setTimeout(resolve, playoutMs));
+          }
+          this.sequence.push("playout");
+        },
       };
     }
   }
@@ -238,6 +255,9 @@ beforeEach(() => {
     deleted: [],
     digit: "1",
     earlyDigit: "",
+    callbackDisclosureMs: 0,
+    callbackPromptMs: 0,
+    callbackDigitDelayMs: 0,
     answers: [],
     menuDigit: "3",
     outcome: "human",
@@ -323,6 +343,7 @@ it("connects an unnamed room before dialing and joins only after callback DTMF",
     "Buongiorno, sono un assistente di intelligenza artificiale di AgentCaller.",
     "playout",
     expect.stringContaining("Prema 1"),
+    "playout",
   ]);
   expect(state.dials.map((d) => d[2])).toEqual([
     "business-test",
@@ -407,6 +428,21 @@ it("ignores callback press 1 before the disclosure finishes", async () => {
   expect(state.commands.at(-1)).toMatchObject({
     action: "finish",
     reason: "callback_timeout",
+  });
+});
+
+it("gives the callback its full response window after the spoken prompt", async () => {
+  state.input.task.acceptanceSeconds = 5;
+  state.callbackDisclosureMs = 4000;
+  state.callbackPromptMs = 2000;
+  state.callbackDigitDelayMs = 6000;
+
+  await run(11);
+
+  expect(state.moves).toHaveLength(1);
+  expect(state.commands.at(-1)).toMatchObject({
+    action: "finish",
+    reason: "connected",
   });
 });
 it("rejects callback digit 2 without joining", async () => {
@@ -496,6 +532,7 @@ it.each([
         "Hi, I'm an AI assistant from AgentCaller.",
         "playout",
         expect.stringContaining("Press 1"),
+        "playout",
       ]);
     } else {
       expect(state.sessions[0].sequence).toEqual(["menu"]);
