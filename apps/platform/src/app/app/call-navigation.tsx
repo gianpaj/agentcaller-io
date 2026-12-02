@@ -3,6 +3,7 @@
 import { CreditCard, History, Phone, Settings } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState, type ComponentProps } from "react";
 
 const destinations = [
   { href: "/app", label: "Recents", Icon: History },
@@ -29,7 +30,7 @@ export function CallNavigation() {
               : pathname === href;
 
           return (
-            <Link
+            <NavLink
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
@@ -37,10 +38,25 @@ export function CallNavigation() {
             >
               <Icon size={21} aria-hidden="true" />
               {label}
-            </Link>
+            </NavLink>
           );
         })}
       </div>
     </nav>
+  );
+}
+
+/** Prefetches the full page once the user shows intent, not on render. */
+function NavLink(props: ComponentProps<typeof Link>) {
+  const [intent, setIntent] = useState(false);
+  const show = () => setIntent(true);
+  return (
+    <Link
+      {...props}
+      prefetch={intent ? true : null}
+      onMouseEnter={show}
+      onFocus={show}
+      onTouchStart={show}
+    />
   );
 }
