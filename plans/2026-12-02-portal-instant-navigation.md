@@ -44,8 +44,9 @@ starting.
    `.well-known/oauth-protected-resource/mcp/route.ts`,
    `oauth/consent/page.tsx` and `billing/connect/page.tsx`, and
    `dynamic = "force-static"` in `auth.md/route.ts`, `openapi.json/route.ts`
-   and `.well-known/api-catalog/route.ts`. Keep `runtime = "nodejs"`
-   only if the build accepts it.
+   and `.well-known/api-catalog/route.ts`. Also remove every
+   `runtime` export, including `runtime = "nodejs"`, as
+   `migrating-to-cache-components.md` requires.
 3. Set `export const instant = false` on every route that fails validation, so
    the app ships before each route is converted. Convert one route at a time.
 4. Portal layout: move `loadClientProfile()` out of the layout's top-level
@@ -61,9 +62,11 @@ starting.
 7. Pages: move each page's data reads under `<Suspense>` with a skeleton that
    matches the page. Keep `app/app/loading.tsx` as the fallback for pages not
    yet converted.
-8. Navigation: change `NavLink` in `call-navigation.tsx` to
-   `prefetch={intent ? true : "auto"}`, as the Partial Prefetching guide
-   describes.
+8. Navigation: decide whether `NavLink`'s prefetch on intent still helps.
+   With Partial Prefetching on, `prefetch={true}` no longer includes uncached
+   dynamic content, and the guide says to remove it for session content once
+   the lookup is cached. If the App Shell makes tab switches instant, remove
+   the intent upgrade.
 9. Add an `instant()` test from `@next/playwright` for each bottom-navigation
    tab. It asserts the frame is visible before any network request.
 
