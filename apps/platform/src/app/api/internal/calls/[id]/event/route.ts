@@ -23,16 +23,6 @@ const eventSchema = z.object({
   // The worker's SIP answer signal. Absent from older workers, which only reach in_progress once answered.
   answered: z.boolean().optional(),
   outcome: z.record(z.string(), z.unknown()).optional(),
-  transcript: z
-    .array(
-      z.object({
-        speaker: z.string().max(40),
-        text: z.string().max(4000),
-        at: z.string().max(40),
-      }),
-    )
-    .max(2000)
-    .optional(),
   recordingKey: z.string().min(1).max(300).optional(),
   recordingConsent: z.boolean().optional(),
 });
@@ -88,7 +78,6 @@ export async function POST(
       .set({
         state,
         outcome: event.outcome ?? call.outcome,
-        transcript: event.transcript ?? call.transcript,
         recordingKey: event.recordingKey ?? call.recordingKey,
         recordingConsent: event.recordingConsent ?? call.recordingConsent,
         ...(terminal ? { endedAt: new Date() } : {}),
@@ -103,13 +92,8 @@ export async function POST(
         ignored: "call changed state concurrently",
       });
 
-    // The transcript and recording key already live on the call row; keeping a second copy in the
-    // event payload doubles storage and would survive any future purge of calls.transcript.
-    const {
-      transcript: _transcript,
-      recordingKey: _recordingKey,
-      ...eventPayload
-    } = event;
+    // Keep the recording key on the call row only.
+    const { recordingKey: _recordingKey, ...eventPayload } = event;
     await database()
       .insert(callEvents)
       .values({ callId: id, type: event.type, payload: eventPayload });

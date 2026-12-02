@@ -127,14 +127,36 @@ redial rather than pretending participant identity is idempotency.
 
 ### Answer detection and handoff
 
-AMD runs through LiveKit's agent SDK, followed by an explicit conversational
-agreement to wait. Telnyx Voice API AMD is not used. Detection is probabilistic,
-especially for short greetings, hold music and multilingual menus. Human,
-voicemail and uncertain scenarios need controlled tests in both languages.
-Callback acceptance is DTMF 1 from the callback SIP participant only; speech and
-SIP answer cannot accept. The private-room join follows
+LiveKit answer detection runs on the Connect me business leg. If it reports
+voicemail or an uncertain answer, the worker stays silent and stops. A clear
+menu may get a DTMF digit within the job's existing limit. The worker stays
+silent and checks the next answer before playing the disclosure. Once it
+detects a human, the worker plays the full disclosure in the selected language
+before asking the person to wait. Short greetings, hold music and multilingual
+menus can still cause classification errors. Test each supported language with
+controlled human, menu and voicemail scenarios.
+
+The callback uses its own language. Its press-1 prompt follows the disclosure.
+Only DTMF 1 from the callback SIP participant after the disclosure can accept.
+The callback has no answer detector, so its prompt can reach a mailbox.
+The private-room join follows
 [LiveKit's warm transfer workflow](https://docs.livekit.io/telephony/features/transfers/warm/)
 and requires working `moveParticipant` support in the deployed LiveKit project.
+
+Direct calls play the disclosure after SIP answer in the selected language and
+start the conversation after playout. They have no answer detector. SIP answer
+can include voicemail or an IVR greeting.
+
+### Voice privacy
+
+The worker sets `record: false` for all sessions. Direct sessions use room audio
+without publishing LiveKit conversation events or live transcripts. Speech
+recognition and model context still process conversation text in memory. The
+worker sends lifecycle events without transcripts, and the platform drops
+transcripts submitted by older workers. Existing saved transcripts stay
+readable. The worker disables LiveKit SDK job logging because the SDK can log
+speech even with recording off. Application logs report call IDs, stages and
+failure reasons.
 
 ## Operator-funded testing
 
@@ -234,10 +256,11 @@ Spanish callback mobile, caller IDs, business/callback languages, test window,
 expiry and spend cap. First run a single attempt between owned numbers. Verify
 that the business cannot hear callback prompts or DTMF, voicemail cannot accept,
 press 2 stops, press 1 joins, the AI stays silent, and either hangup clears both
-legs. For Irish acceptance, schedule one attempt to an authorized Irish number
-in `Europe/Dublin`. Select English for the business and the agreed callback
-language for the Spanish mobile. Confirm the local dial time, English speech,
-the callback language, press-1 handoff, and hangup of both legs.
+legs. Verify the first sentence finishes in each person's language even when
+they speak over it. For Irish acceptance, schedule one attempt to an authorized
+Irish number in `Europe/Dublin`. Select English for the business and the agreed
+callback language for the Spanish mobile. Confirm the local dial time, English
+speech, the callback language, press-1 handoff, and hangup of both legs.
 
 Then test busy/no-answer, voicemail, menus in each supported language, uncertainty,
 cancellation during each phase, worker termination, dial API timeout, and

@@ -196,7 +196,9 @@ minutes apart, within hours, expiry, attempt and spend limits. A terminal attemp
 never reopens.
 Refusal, voicemail, unclear IVR, uncertain detection and failed callback stop the
 job. IVR navigation defaults to zero digits; an explicitly positive limit allows
-at most five clearly identified menu choices. No voicemail message is left.
+at most five clearly identified menu choices. The assistant stays silent when
+it detects voicemail on the business leg. The callback can reach voicemail,
+and only pressing 1 can connect the two legs.
 
 The spend cap must cover `maxAttempts` times both legs at their maximum
 durations, at the rates fixed when the job is accepted, including waiting and

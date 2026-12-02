@@ -146,7 +146,7 @@ export function businessMessage(
     : "Hola, soy el asistente automático de AgentCaller. Le conecto, un momento, por favor.";
 }
 export const callbackMessage = {
-  es: "Soy el asistente automático de AgentCaller. El negocio está en línea. Pulse 1 para aceptar la llamada, o 2 para rechazarla.",
-  it: "Sono l’assistente automatico di AgentCaller. L’attività è in linea. Prema 1 per accettare la chiamata, oppure 2 per rifiutarla.",
-  en: "This is AgentCaller’s automated assistant. The business is on the line. Press 1 to accept, or 2 to decline.",
+  es: "El negocio está en línea. Pulse 1 para aceptar la llamada, o 2 para rechazarla.",
+  it: "L’attività è in linea. Prema 1 per accettare la chiamata, oppure 2 per rifiutarla.",
+  en: "The business is on the line. Press 1 to accept, or 2 to decline.",
 };
