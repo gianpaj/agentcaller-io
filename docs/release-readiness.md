@@ -164,7 +164,9 @@ These are not prerequisites for the bounded saved-card pilot:
 ## Broader prototype gaps outside this pilot
 
 - Generic reservation/appointment/availability/information tasks need validated
-  task-specific results and independently tested language behavior.
+  task-specific results and independently tested language behavior. See the
+  [outbound questions and recordings plan](../plans/2026-12-02-outbound-questions-and-recordings.md)
+  for the first tests of business question calls.
 - Generic x402 variable usage authorization and settlement need a supported
   payment scheme and durable crash/replay recovery. This is separate from Stripe.
   Testnet onboarding and an end-to-end payment harness are missing, including
