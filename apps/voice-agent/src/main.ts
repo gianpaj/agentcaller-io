@@ -87,10 +87,10 @@ export default defineAgent({
       kind: "kind" in metadata ? metadata.kind : metadata.input.task.type,
       region: "region" in metadata ? metadata.region : "eu",
     });
-    if (provider) ctx.addShutdownCallback(() => provider.forceFlush());
+    const flushTraces = provider && (() => provider.forceFlush());
 
     if ("kind" in metadata) {
-      await connectLiveKit(ctx, callId, metadata.attemptId);
+      await connectLiveKit(ctx, callId, metadata.attemptId, flushTraces);
       return;
     }
     if (metadata.input.task.type === "connect_me")
@@ -157,8 +157,12 @@ export default defineAgent({
     };
 
     ctx.addShutdownCallback(async () => {
-      await rooms.deleteRoom(roomName).catch(() => {});
-      await reportTerminal("call.completed", { reason: "call_ended" });
+      try {
+        await rooms.deleteRoom(roomName).catch(() => {});
+        await reportTerminal("call.completed", { reason: "call_ended" });
+      } finally {
+        await flushTraces?.();
+      }
     });
 
     try {
