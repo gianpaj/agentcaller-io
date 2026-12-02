@@ -25,11 +25,12 @@ because the layout and the page each called `loadClientProfile()`.
   share one lookup per request.
 - `experimental.staleTimes.dynamic` is 30 s, so going back to a page visited
   in the last 30 s needs no server call.
-- Bottom-navigation links switch to `prefetch={true}` on hover, focus or touch,
-  so the server render starts before the click. The intent belongs to the
-  current page: after a navigation the link returns to the default prefetch.
-  A link left as `prefetch={true}` would be prefetched again by Next.js after
-  every navigation and `revalidatePath`. `staleTimes.static` is 30 s
+- A bottom-navigation link switches to `prefetch={true}` after the pointer
+  rests on it for 80 ms, or on focus or touch, so the server render starts
+  before the click. It returns to the default prefetch when the pointer
+  leaves, focus moves or the page changes. A link left as `prefetch={true}`
+  would be prefetched again by Next.js after every navigation and
+  `revalidatePath`. `staleTimes.static` is 30 s
   because a full prefetch is cached under the static lifetime, which defaults
   to 5 minutes.
 
@@ -45,8 +46,7 @@ because the layout and the page each called `loadClientProfile()`.
   a disabled account from a stale entry.
 - Always-on full prefetch on the bottom navigation. It costs about four extra
   function runs per page view, each with an auth call and a query. Prefetching
-  on intent runs only for links the user hovered or touched on the current
-  page.
+  on intent runs only for the link under the pointer, focus or touch.
 - `cacheComponents` with a static shell and Suspense. It needs a rework of
   every portal page's data loading; `loading.tsx` gives most of the perceived
   speed.
@@ -75,3 +75,7 @@ About 170 ms of each server round trip is the distance from Paris to Oregon.
 - A page revisited within 30 s can show call status up to 30 s old, since
   voice-worker and webhook updates do not invalidate the client router cache.
   Server actions that call `revalidatePath` still refresh immediately.
+- A tab prefetched on hover can show data up to 30 s old, counted from the
+  hover rather than the click.
+- `staleTimes.static` applies app-wide, so route-tree prefetches for every
+  visible link also expire after 30 s instead of 5 minutes.
