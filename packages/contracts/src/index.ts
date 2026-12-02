@@ -161,19 +161,21 @@ export const questionCallInputSchema = createCallSchema.safeExtend({
 export const questionCallDispatchSchema = z.strictObject({
   kind: z.literal("outbound_question"),
   callId: z.uuid(),
-  authorizationId: z.uuid(),
+  dialPermitId: z.uuid(),
 });
 
 export const questionCallDialRequestSchema = z.strictObject({
-  authorizationId: z.uuid(),
+  dialPermitId: z.uuid(),
   workerId: z.uuid(),
 });
 
 export const questionCallDialReplySchema = z.discriminatedUnion("granted", [
+  // The app checks the dial permit against the call ID in the request path.
   z.strictObject({
     granted: z.literal(true),
     input: questionCallInputSchema,
     region: z.enum(["eu", "us"]),
+    // The worker must start dialing before this deadline. The call has its own time limit.
     expiresAt: z.iso.datetime(),
   }),
   z.strictObject({ granted: z.literal(false) }),

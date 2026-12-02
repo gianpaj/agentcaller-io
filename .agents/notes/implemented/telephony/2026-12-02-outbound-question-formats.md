@@ -12,8 +12,9 @@ label and dial if the message includes the old call input and region.
 
 A question call uses the existing information task with exactly one question.
 Existing clients can still submit up to five. An `outbound_question` job carries
-the call ID and authorization ID. The worker requests permission with its own
-ID and receives the approved input only in an explicit grant that expires.
+the call ID and a one-time dial permit ID. The app checks that the permit
+belongs to the call. The worker requests permission with its own ID and starts
+dialing before the grant expires. The approved input arrives with the grant.
 The answer and recording details have their own schemas.
 
 ## Alternatives considered

@@ -13,7 +13,7 @@ import {
 } from "./index";
 
 const callId = "00000000-0000-4000-8000-000000000001";
-const authorizationId = "00000000-0000-4000-8000-000000000002";
+const dialPermitId = "00000000-0000-4000-8000-000000000002";
 const workerId = "00000000-0000-4000-8000-000000000003";
 const at = "2026-12-02T10:00:00.000Z";
 const expiresAt = "2026-12-02T10:01:00.000Z";
@@ -69,7 +69,7 @@ describe("question call input", () => {
 
 describe("question call dispatch and permission", () => {
   it("rejects dispatches the legacy worker could dial", () => {
-    // This is the fallback envelope in the legacy voice agent's entry point.
+    // This is the fallback envelope in apps/voice-agent/src/main.ts.
     const legacyDispatch = z.object({
       callId: z.uuid(),
       input: createCallSchema,
@@ -78,7 +78,7 @@ describe("question call dispatch and permission", () => {
     const dispatch = questionCallDispatchSchema.parse({
       kind: "outbound_question",
       callId,
-      authorizationId,
+      dialPermitId,
     });
     expect(legacyDispatch.safeParse(dispatch).success).toBe(false);
     expect(connectDispatchSchema.safeParse(dispatch).success).toBe(false);
@@ -89,13 +89,13 @@ describe("question call dispatch and permission", () => {
     );
   });
 
-  it("requires both the authorization ID and worker ID", () => {
+  it("requires both the dial permit ID and worker ID", () => {
     expect(
-      questionCallDialRequestSchema.safeParse({ authorizationId, workerId })
+      questionCallDialRequestSchema.safeParse({ dialPermitId, workerId })
         .success,
     ).toBe(true);
     expect(
-      questionCallDialRequestSchema.safeParse({ authorizationId }).success,
+      questionCallDialRequestSchema.safeParse({ dialPermitId }).success,
     ).toBe(false);
   });
 
@@ -119,6 +119,33 @@ describe("question call dispatch and permission", () => {
     ).toBe(false);
     expect(
       questionCallDialReplySchema.safeParse({ granted: true }).success,
+    ).toBe(false);
+  });
+
+  it.each([
+    {
+      name: "two questions",
+      changes: {
+        input: {
+          ...input,
+          task: { ...input.task, questions: ["One?", "Two?"] },
+        },
+      },
+    },
+    { name: "an invalid deadline", changes: { expiresAt: "tomorrow" } },
+    {
+      name: "a deadline with an offset",
+      changes: { expiresAt: "2026-12-02T11:01:00+01:00" },
+    },
+  ])("rejects a grant with $name", ({ changes }) => {
+    expect(
+      questionCallDialReplySchema.safeParse({
+        granted: true,
+        input,
+        region: "us",
+        expiresAt,
+        ...changes,
+      }).success,
     ).toBe(false);
   });
 });
