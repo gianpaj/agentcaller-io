@@ -40,9 +40,11 @@ starting.
    still applies under Cache Components, and drop it if the App Shell cache
    replaces it.
 2. Remove route segment configs that Cache Components rejects:
-   `dynamic = "force-dynamic"` in `mcp/route.ts`, `oauth/consent/page.tsx` and
-   `billing/connect/page.tsx`, and `dynamic = "force-static"` in
-   `auth.md/route.ts` and `openapi.json/route.ts`. Keep `runtime = "nodejs"`
+   `dynamic = "force-dynamic"` in `mcp/route.ts`,
+   `.well-known/oauth-protected-resource/mcp/route.ts`,
+   `oauth/consent/page.tsx` and `billing/connect/page.tsx`, and
+   `dynamic = "force-static"` in `auth.md/route.ts`, `openapi.json/route.ts`
+   and `.well-known/api-catalog/route.ts`. Keep `runtime = "nodejs"`
    only if the build accepts it.
 3. Set `export const instant = false` on every route that fails validation, so
    the app ships before each route is converted. Convert one route at a time.
