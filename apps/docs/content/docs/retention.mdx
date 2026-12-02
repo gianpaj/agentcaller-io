@@ -13,10 +13,11 @@ For reservation, appointment, availability and information tasks, AgentCaller
 stores the request, the outcome, the lifecycle events and a transcript. Read the
 transcript with `GET /api/v1/calls/{id}/transcript`.
 
-`connect_me` jobs store no transcript. They store the request, the attempts, the
-leg timings and the outcome.
+`connect_me` jobs store the request, the attempts, the leg timings and the
+outcome. When tracing is enabled, operator-funded `connect_me` tests may retain
+conversation traces for up to 90 days.
 
-Nothing expires on a schedule. Call data stays until you delete it.
+Call data stored in AgentCaller stays until you delete it.
 
 ## Deleting a call
 
