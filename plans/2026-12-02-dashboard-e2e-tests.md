@@ -63,6 +63,8 @@ a few calls in terminal states.
    - Clicking a tab shows the loading skeleton before the server responds.
    - Revisiting a tab within 30 s makes no request with `_rsc`.
    - Hovering a tab starts one prefetch request for that tab only.
+   - After hovering two tabs, navigating, waiting more than 30 s and
+     navigating again, neither earlier tab is prefetched in full again.
 
    After the instant navigation plan lands, replace the skeleton check with
    `instant()` assertions.

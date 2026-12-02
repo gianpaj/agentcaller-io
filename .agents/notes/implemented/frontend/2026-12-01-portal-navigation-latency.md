@@ -26,7 +26,10 @@ because the layout and the page each called `loadClientProfile()`.
 - `experimental.staleTimes.dynamic` is 30 s, so going back to a page visited
   in the last 30 s needs no server call.
 - Bottom-navigation links switch to `prefetch={true}` on hover, focus or touch,
-  so the server render starts before the click. `staleTimes.static` is 30 s
+  so the server render starts before the click. The intent belongs to the
+  current page: after a navigation the link returns to the default prefetch.
+  A link left as `prefetch={true}` would be prefetched again by Next.js after
+  every navigation and `revalidatePath`. `staleTimes.static` is 30 s
   because a full prefetch is cached under the static lifetime, which defaults
   to 5 minutes.
 
@@ -42,7 +45,8 @@ because the layout and the page each called `loadClientProfile()`.
   a disabled account from a stale entry.
 - Always-on full prefetch on the bottom navigation. It costs about four extra
   function runs per page view, each with an auth call and a query. Prefetching
-  on intent runs only for the link the user is about to click.
+  on intent runs only for links the user hovered or touched on the current
+  page.
 - `cacheComponents` with a static shell and Suspense. It needs a rework of
   every portal page's data loading; `loading.tsx` gives most of the perceived
   speed.
