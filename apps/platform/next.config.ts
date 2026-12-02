@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["postgres"],
   // Reuse a visited or intent-prefetched page for 30s on client navigation.
   // Server actions that call revalidatePath or set cookies still refresh it.
+  // Both apply app-wide, and 30s is the lowest static value Next.js accepts.
   experimental: { staleTimes: { dynamic: 30, static: 30 } },
   async headers() {
     return [
