@@ -560,7 +560,15 @@ describe("new-call presentation safeguards", () => {
     );
     expect(authorization).toBeDefined();
     expect(authorization).not.toContain('checked=""');
-    expect(markup).toContain("Spanish or Italian landline or mobile number");
+    expect(markup).toContain(
+      "Enter the business number with its country code, starting with +34.",
+    );
+    expect(markup).toContain('<option value="IE">Ireland (+353)</option>');
+    expect(markup).toContain('<option value="Europe/Dublin">Ireland</option>');
+    const businessLanguage = markup.match(
+      /<select[^>]*name="language"[^>]*>.*?<\/select>/,
+    )?.[0];
+    expect(businessLanguage).toContain('<option value="en">English</option>');
     expect(markup).not.toContain(
       "Mobile and service numbers are not supported",
     );

@@ -88,6 +88,13 @@ owns payment attempts and recovery; no application payment-retry engine is neede
 - [ ] Compare both legs' connected/end observations and costs with provider
       records, including billable business answers without a successful handoff.
       Test each enabled business and callback language independently.
+- [ ] Before enabling Ireland, verify Telnyx routing and the authorized caller
+      ID for `+353`, review recipient consent and disclosure, and approve the
+      Irish rate card. Run the scheduled English-business and Spanish-mobile
+      test in Dublin local time.
+- [ ] Before enabling the expanded language choices, run controlled business
+      calls in English to Spain and Italy, and in Spanish and Italian to
+      Ireland. Verify the assistant's disclosure and handoff in each language.
 
 Close with bounded-call evidence and reconciled provider records. Prefix checks,
 local mocks and a successful conversation do not establish carrier safety.
@@ -100,6 +107,12 @@ local mocks and a successful conversation do not establish carrier safety.
 - [ ] Implement and test deterministic, retryable connect_me deletion/expiry
       after provider cleanup and financial reconciliation. Its deletion endpoint
       currently rejects requests; identify which financial facts must survive.
+- [ ] Decide how the landing-page waitlist handles personal data: a retention
+      period for the `waitlist` table, including unconfirmed rows, and a
+      privacy notice on the form. Signups confirm their address by email;
+      rows from before 2026-12-01 are unconfirmed. Deletion on request is
+      manual; see [Waitlist](operations.md#waitlist). Vercel BotID runs in
+      Basic mode; turn on Deep Analysis if fake signups get through.
 
 Close with an exercised deletion/expiry workflow covering PostgreSQL and every
 provider that stores the pilot's data, including retries and observable failures.

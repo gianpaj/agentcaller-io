@@ -174,12 +174,18 @@ retain the defaults of six attempts and a 300-second retry delay. Redialing a
 scheduled job in the portal retains its saved scheduled values and requires a
 fresh deadline rather than switching it to Call now.
 
-`language` is `es` or `it`; `callbackLanguage` is independently `es`, `it` or `en`.
+`language` and `callbackLanguage` each accept `en`, `es`, and `it`.
 The destination policy accepts geographic landlines and supported mobile ranges
-in Spain and Italy. Spanish mobile destinations use nine national digits in the
+in Spain, Italy, and Ireland. Spanish mobile destinations use nine national digits in the
 6, 71–74, or 78 ranges. Italian mobile destinations use nine or ten national
 digits in the 32–39 ranges, or ten in the 31 and 43 ranges. These mobile patterns
 follow [libphonenumber metadata](https://github.com/google/libphonenumber/blob/master/resources/PhoneNumberMetadata.xml).
+Irish destinations start with `+353` and use the area code without the domestic 0. Irish mobiles have seven subscriber digits after 83, 85, 86, 87, or 89.
+Direct mobile mailbox numbers are excluded. The Irish ranges follow the
+[ComReg numbering conditions](https://www.comreg.ie/media/2024/04/ComReg-15136R4.pdf#page=63).
+
+Use `Europe/Dublin` for Irish calling hours. Each destination requires
+approved pricing before calls can be accepted.
 Premium-rate, service, emergency and short-code destinations remain excluded.
 The country code must match `destinationCountry`; prefix validation does not
 verify ownership, business use, reachability, or consent. The callback is

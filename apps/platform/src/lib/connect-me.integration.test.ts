@@ -83,6 +83,7 @@ run("connect ledger with PostgreSQL locks", () => {
       "20261018111000_stripe_event_inbox.sql",
       "20261018120000_stripe_payment_states.sql",
       "20261018120100_stripe_postpaid_billing.sql",
+      "20261201130000_connect_me_ireland.sql",
     ])
       await client.unsafe(
         readFileSync(
@@ -767,6 +768,79 @@ run("connect ledger with PostgreSQL locks", () => {
     );
     expect(response.status).toBe(422);
     expect(await db.select().from(calls)).toHaveLength(1);
+  });
+  it("requires an Irish rate and reserves the Spanish callback separately", async () => {
+    const [admin] = await db
+      .update(clientProfiles)
+      .set({ isOperator: true })
+      .where(eq(clientProfiles.id, clientId))
+      .returning();
+    const irishCall = createCallSchema.parse({
+      ...input,
+      destination: "+35312345678",
+      destinationCountry: "IE",
+      language: "en",
+      task: {
+        ...input.task,
+        callbackLanguage: "es",
+        callingWindow: {
+          timezone: "Europe/Dublin",
+          weekdays: [5],
+          start: "12:00",
+          end: "17:00",
+        },
+        maxAttempts: 1,
+      },
+    });
+    const key = randomUUID();
+    const submit = () =>
+      submitCall(
+        new Request("https://offline.invalid/calls", {
+          method: "POST",
+          headers: {
+            "idempotency-key": key,
+            "x-agentcaller-funding": "operator",
+          },
+          body: JSON.stringify(irishCall),
+        }),
+        admin!,
+      );
+    await db
+      .insert(rateCards)
+      .values({ version: "test-es", country: "ES", active: true, ...rate });
+    expect((await submit()).status).toBe(503);
+    const irishRate = { ...rate, startedMinuteFeeMicros: 2000 };
+    await db.insert(rateCards).values({
+      version: "test-ie",
+      country: "IE",
+      active: true,
+      ...irishRate,
+    });
+    const response = await submit();
+    expect(response.status).toBe(202);
+    const created = (await response.json()).data;
+    expect(created).toMatchObject({
+      destinationCountry: "IE",
+      language: "en",
+      rateCardVersion: "test-ie",
+    });
+    const [job] = await db
+      .select()
+      .from(connectJobs)
+      .where(eq(connectJobs.callId, created.id));
+    expect(job).toMatchObject({ businessRate: irishRate, callbackRate: rate });
+    await db
+      .update(connectJobs)
+      .set({ nextAttemptAt: now })
+      .where(eq(connectJobs.callId, created.id));
+    expect(await claimConnectAttempt(created.id, db, now)).toBeNull();
+    expect(
+      await claimConnectAttempt(
+        created.id,
+        db,
+        new Date("2026-09-18T11:00:00Z"),
+      ),
+    ).not.toBeNull();
   });
   it("cannot dispatch an x402 job through the operator permission path", async () => {
     await expect(authorizeOperatorCall(callId)).rejects.toMatchObject({

@@ -131,7 +131,12 @@ export function sipFailure(code?: number): Reason {
   // A transport timeout has no definitive SIP response and cannot authorize a retry.
   return code ? "configuration_error" : "dial_unknown";
 }
-export function businessMessage(language: "es" | "it", callerName?: string) {
+export function businessMessage(
+  language: "en" | "es" | "it",
+  callerName?: string,
+) {
+  if (language === "en")
+    return `Hello, I'm the automated assistant for ${callerName ?? "AgentCaller"}. Please hold while I connect you.`;
   if (language === "it")
     return callerName
       ? `Buongiorno, sono l’assistente automatico di ${callerName}. La metto in contatto, un momento, per favore.`

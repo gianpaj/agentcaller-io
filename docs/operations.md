@@ -4,6 +4,13 @@ How to configure, test and run an AgentCaller deployment. The public API
 documentation for agents and humans lives in `apps/docs`; release gates live in
 [release readiness](release-readiness.md).
 
+## Function region
+
+`apps/platform/vercel.json` pins Vercel Functions to `pdx1` (Oregon), next to
+the production Supabase project in `us-west-2`. Every portal page calls
+Supabase Auth and PostgreSQL, so a function in another region pays a
+cross-region round trip on each call. Change both together if Supabase moves.
+
 ## Scheduled drains
 
 `apps/platform/vercel.json` runs three Vercel Cron jobs every minute:
@@ -20,9 +27,8 @@ The billing drain returns `{"skipped":"stripe_not_configured"}` while
 ## Connect-me deployment
 
 Apply migrations in order and deploy the bundled voice worker before the
-platform when shared contracts change. Both deployments must use contracts that
-accept `callingWindow: "now"` and the supported mobile destination ranges before
-submitting those calls; an older worker cannot parse those tasks.
+platform when shared contracts change. Both deployments must accept the requested
+business country, language, and calling window.
 
 ### Telephony
 
@@ -30,16 +36,18 @@ Configure the worker's `.env.example` values server-side. Use an authenticated
 LiveKit outbound trunk targeting Telnyx's documented European signaling endpoint
 [`sip.telnyx.eu`](https://sip.telnyx.com/), with SIP credentials and authorized
 caller IDs. Trunks are provisioned separately, never per attempt. Both legs use
-E.164 destinations. Configure `CONNECT_CALLER_ID_ES`, `CONNECT_CALLER_ID_IT`, and
-`CONNECT_CALLBACK_CALLER_ID` separately; none may equal either destination.
+E.164 destinations. Configure `CONNECT_CALLER_ID_ES`, `CONNECT_CALLER_ID_IT`,
+and `CONNECT_CALLBACK_CALLER_ID` separately. Set `CONNECT_CALLER_ID_IE` when
+enabling Irish business calls. Each caller ID must differ from both destinations.
 
 Telnyx lists Spain and Italy for
 [Local Calling](https://support.telnyx.com/en/articles/6622229-pstn-replacement-local-calling-with-telnyx).
 Coverage does not establish account readiness. Associate the SIP connection with
 an [outbound profile](https://support.telnyx.com/en/articles/4320411-more-about-outbound-voice-profiles)
-permitting both countries, including Spain for the mobile leg; additional account
-verification may be required. The dated holaBrisa US/Canada snapshot is not a
-current account check. Its inbound integration does not implement this workflow.
+permitting the business destination and Spain for the callback. Verify that
+`IE` is permitted before activating an Irish rate card. The dated holaBrisa
+US/Canada snapshot is not a current account check. Its inbound integration does
+not implement this workflow.
 
 Same-country routing needs a Telnyx caller-ID number with Local Calling enabled;
 check the specific number's capability. Otherwise use authorized international
@@ -47,6 +55,10 @@ caller IDs under the [Telnyx caller-ID policy](https://support.telnyx.com/en/art
 including valid EEA P-Asserted-Identity requirements. Verify SIP connection
 header/override behavior with Telnyx. Never spoof the mobile or business number.
 The callback mobile is a destination and needs no purchase or port to Telnyx.
+
+Confirm the exact Irish route and caller ID with Telnyx before activation.
+ComReg's [caller ID blocking rules](https://www.comreg.ie/industry/electronic-communications/nuisance-communications/)
+cover international traffic that presents spoofed Irish caller IDs.
 
 ### Rate cards
 
@@ -58,6 +70,12 @@ Current country-level rates cannot prove an actual Telnyx invoice ceiling.
 Missing connection/end observations leave measured cost null; worker loss never
 becomes zero usage. Connect jobs cannot use the legacy single-leg settlement
 helper.
+
+Ireland uses an independent `IE` business rate card and the existing `ES`
+callback rate card. Leave the Irish card inactive until the EU trunk's outbound
+profile, caller ID, consent and disclosure requirements, and costs are verified.
+Set the approved USD connection fee and started-minute fee in micros. Cover
+both geographic and mobile termination with the country rate.
 
 ### Scheduler and logs
 
@@ -161,8 +179,8 @@ retry and spend controls still apply. This mode supports only `connect_me`.
    reserves USD 2.50; use `maxAttempts: 1` with the default USD 5 cap.
    This quote is for personal testing and does not establish actual provider
    costs. Replace it with verified all-in rates before accepting paid calls or
-   relying on it to cover provider charges. Italian destinations need a separate
-   active IT rate card.
+   relying on it to cover provider charges. Italian and Irish business
+   destinations need their own active rate cards.
 
 4. Deploy the platform and voice worker. After authorizing a controlled test,
    save a `connect_me` request from the public
@@ -216,7 +234,12 @@ Spanish callback mobile, caller IDs, business/callback languages, test window,
 expiry and spend cap. First run a single attempt between owned numbers. Verify
 that the business cannot hear callback prompts or DTMF, voicemail cannot accept,
 press 2 stops, press 1 joins, the AI stays silent, and either hangup clears both
-legs. Then test busy/no-answer, voicemail, Spanish/Italian menus and uncertainty,
+legs. For Irish acceptance, schedule one attempt to an authorized Irish number
+in `Europe/Dublin`. Select English for the business and the agreed callback
+language for the Spanish mobile. Confirm the local dial time, English speech,
+the callback language, press-1 handoff, and hangup of both legs.
+
+Then test busy/no-answer, voicemail, menus in each supported language, uncertainty,
 cancellation during each phase, worker termination, dial API timeout, and
 provider-enforced duration limits. Compare both leg timings/costs with provider
 records. Only after these pass should the owner authorize a post-office call.
@@ -280,16 +303,59 @@ portal configuration that is inactive, belongs to the other Stripe mode, or
 enables payment method updates. Invoices charge the card saved through consented
 setup, so card replacement stays in that flow.
 
+## Waitlist
+
+The landing-page form writes each email to the `waitlist` table and sends a
+confirmation link through Resend. A signup counts once `confirmed_at` is set.
+Row-level security has no policies, so only the platform's `DATABASE_URL`
+connection and the Supabase dashboard can read the table.
+
+Set `RESEND_API_KEY` and `WAITLIST_EMAIL_FROM` for Production and Preview. The
+sender must use a domain verified in Resend. Without both variables the form
+shows an error and stores nothing. Preview deployments use the production
+database, so a preview signup stores a real row and sends a real email. Only
+people with a Vercel login can open a preview.
+
+Each address gets at most one email a day, and confirmed addresses get none.
+Links expire after 7 days and work once. Only a SHA-256 hash of each token is
+stored. Request logs record the confirm URL with its token; the token can only
+confirm that one address.
+
+Vercel BotID checks each signup after validation and before anything is stored
+or sent. It runs in Basic mode, which is free. Deep Analysis is stronger: enable
+**Vercel BotID Deep Analysis** under the project's Firewall rules; on Pro it
+costs $1 per 1,000 checks. BotID needs JavaScript in the browser, so form
+posts without it are treated as bots. In local development it reports every
+request as human.
+
+To test locally, use a Resend test key and sign up with
+`delivered@resend.dev`. Preview the template with
+`pnpm --filter @agentcaller/platform email:dev`.
+
+Export confirmed signups from the SQL editor:
+
+```sql
+select email, confirmed_at from waitlist
+where confirmed_at is not null order by confirmed_at;
+```
+
+To delete one person's signup on request:
+
+```sql
+delete from waitlist where email = lower(btrim('person@example.com'));
+```
+
+Retention and a privacy notice are open items in
+[release readiness](release-readiness.md#6-complete-personal-data-retention-and-deletion).
+
 ## Discovery
 
 Add or remove entries in `apps/platform/src/app/sitemap.ts` when indexable public
 platform pages change. Keep portal pages, login, password recovery, and tenant
-data out of the sitemap. Documentation on a different host belongs in that
-host's sitemap.
+data out of the sitemap. The docs host builds its own sitemap from every page in
+`apps/docs/content/docs`, and its robots.txt points to it.
 
 Keep `/openapi.json` aligned with the public route handlers and shared contracts.
-The legacy root `openapi.yaml` describes the waitlist API and is not the
-platform's API description.
 
 Discovery describes production only. The catalog, `auth.md`, robots and sitemap
 use absolute `https://agentcaller.io` URLs. Previews require Vercel login and

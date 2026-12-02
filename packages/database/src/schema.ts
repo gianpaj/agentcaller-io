@@ -202,7 +202,7 @@ export const rateCards = pgTable(
       .where(sql`${table.active}`),
     check(
       "rate_cards_country_check",
-      sql`${table.country} in ('ES','US','IT')`,
+      sql`${table.country} in ('ES','US','IT','IE')`,
     ),
     check(
       "rate_cards_stripe_currency_check",
@@ -250,12 +250,12 @@ export const calls = pgTable(
   (table) => [
     check(
       "calls_destination_country_check",
-      sql`${table.destinationCountry} in ('ES','US','IT')`,
+      sql`${table.destinationCountry} in ('ES','US','IT','IE')`,
     ),
     check("calls_language_check", sql`${table.language} in ('en','es','it')`),
     check(
-      "connect_only_italian",
-      sql`(${table.destinationCountry} <> 'IT' and ${table.language} <> 'it') or ${table.task}->>'type' = 'connect_me'`,
+      "calls_connect_me_country_language_check",
+      sql`(${table.destinationCountry} not in ('IT','IE') and ${table.language} <> 'it') or (${table.task}->>'type') is not distinct from 'connect_me'`,
     ),
     check(
       "connect_no_recording",
@@ -1003,5 +1003,33 @@ export const billingAuditEvents = pgTable(
       foreignColumns: [billingAccounts.id, billingAccounts.clientId],
     }),
     index("billing_audit_events_index_1").on(t.billingAccountId, t.createdAt),
+  ],
+).enableRLS();
+
+export const waitlist = pgTable(
+  "waitlist",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: text("email").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    confirmationTokenHash: text("confirmation_token_hash"),
+    confirmationSentAt: timestamp("confirmation_sent_at", {
+      withTimezone: true,
+    }),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("waitlist_email_key").on(t.email),
+    unique("waitlist_confirmation_token_hash_key").on(t.confirmationTokenHash),
+    check(
+      "waitlist_email_check",
+      sql`${t.email} = lower(btrim(${t.email})) and length(${t.email}) between 3 and 254`,
+    ),
+    check(
+      "waitlist_confirmed_token_check",
+      sql`${t.confirmedAt} is null or ${t.confirmationTokenHash} is null`,
+    ),
   ],
 ).enableRLS();

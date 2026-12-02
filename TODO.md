@@ -1,5 +1,54 @@
 # TODO
 
+## Now
+
+- [ ] Delete unused Vercel env vars on `agentcaller` (production). Nothing
+      reads them; the worker keeps the LiveKit values in its LiveKit secrets:
+      `WEBHOOK_SIGNING_SECRET`, `LIVEKIT_CALLER_ID_EU`, `LIVEKIT_CALLER_ID_US`,
+      `LIVEKIT_SIP_TRUNK_EU`, `LIVEKIT_SIP_TRUNK_US`.
+      `vercel env rm <NAME> production --project agentcaller`
+- [ ] Review and merge PR #25 (restore Spanish voice inference).
+- [ ] Review and merge PR #17 (test Stripe calls without live providers).
+      Run it before trying billing on Preview.
+
+## Turn on billing
+
+1. Get Stripe keys. Try the whole flow with **test** keys (`sk_test_…`) on
+   **Preview** first. Preview also needs `API_KEY_PEPPER` and `CRON_SECRET`
+   (it has only the Supabase, Postgres and waitlist email vars today).
+   Enrollment with live keys is blocked unless `STRIPE_BILLING_ENABLED=true`.
+2. Set these in Vercel:
+   - `STRIPE_SECRET_KEY`
+   - `STRIPE_WEBHOOK_SECRET`, from a Stripe webhook endpoint pointing at
+     `/api/stripe/webhook`
+   - `BILLING_SETUP_TOKEN_SECRET` (32+ characters, different from the other
+     secrets)
+   - `STRIPE_PRICING_VERSION`
+   - optionally `STRIPE_PORTAL_CONFIGURATION_ID`
+3. **Add approved rate cards in the database.** Card billing only uses
+   `rate_cards` rows with `currency = 'USD'` and a matching
+   `stripe_pricing_version`; none exist yet. The only ES row is the
+   $0-connection-fee test card. Set a real connection fee, so unanswered calls
+   cost something.
+4. For agents, set `MCP_ENABLED=true` and, if browser clients connect,
+   `MCP_ALLOWED_ORIGINS`. Configure the Supabase OAuth server as described in
+   `docs/operations.md`.
+5. Set `STRIPE_BILLING_ENABLED=true` last, after the checks in
+   `docs/release-readiness.md`.
+
+## Follow-ups
+
+- [ ] OpenAPI response schemas: call object, call and payment states,
+      `nextCursor`, error body (deferred from the PR #14 review).
+- [ ] Make a missed callback free once the requesting human's number is
+      verified.
+- [ ] Old voice agent prompt (`apps/voice-agent/src/main.ts`) still asks for
+      recording consent, but nothing records.
+- [ ] Confirm that an x402 settlement of zero can be skipped (authorization
+      left to lapse) with the facilitator. Drop this if x402 goes; paid
+      `connect_me` then needs a Stripe path (`connect-policy.ts` blocks it on
+      x402 variable capture).
+
 ## Payments
 
 - Stripe with Stripe Intent (i have the previous plan to verify to codex for agentcaller)
