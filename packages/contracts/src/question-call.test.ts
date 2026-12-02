@@ -175,12 +175,15 @@ describe("question call answer", () => {
     },
   );
 
-  it("rejects blank answers", () => {
-    expect(
-      questionCallAnswerSchema.safeParse({ status: "answered", answer: " " })
-        .success,
-    ).toBe(false);
-  });
+  it.each([" ", "a".repeat(1001)])(
+    "rejects blank or overlong answers",
+    (answer) => {
+      expect(
+        questionCallAnswerSchema.safeParse({ status: "answered", answer })
+          .success,
+      ).toBe(false);
+    },
+  );
 });
 
 describe("question call recording", () => {

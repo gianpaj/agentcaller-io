@@ -124,9 +124,11 @@ machine-readable marking of the synthetic voice. [EU AI Act, Article 50](https:/
 - Give the phone agent a way to send the answer in the format from PR 1 and
   end the call. Check the answer against what the person said. If the response
   was ambiguous, interrupted, or missing, return "unclear." The server checks
-  the format and saves the short answer on the call. Call events and webhook
-  notifications carry status only. When the person declines a transcript,
-  keep the speech used to check the answer in memory for the call only.
+  the format and saves the short answer on the call. If the line connects
+  but reaches voicemail or a menu the agent can't resolve, the worker reports
+  "unreachable." Busy and no answer appear in the call's status and reason.
+  Call events and webhook notifications carry status only. When the person
+  declines a transcript, keep their speech in memory for the call only.
 - Test pet policy and wheelchair access, answers with conditions, and attempts
   in the question or on the call to make the AI do something outside the task.
   Check that the call ends and the short answer is available with recording off.

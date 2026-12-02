@@ -181,6 +181,8 @@ export const questionCallDialReplySchema = z.discriminatedUnion("granted", [
   z.strictObject({ granted: z.literal(false) }),
 ]);
 
+// The worker reports unreachable when the line connects without reaching a person.
+// Busy and no-answer stay in the call's status and reason.
 export const questionCallAnswerSchema = z.discriminatedUnion("status", [
   z.strictObject({
     status: z.literal("answered"),
