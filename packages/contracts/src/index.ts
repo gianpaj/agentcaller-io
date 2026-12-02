@@ -54,9 +54,10 @@ export const availabilityTaskSchema = z.object({
   subject: z.string().trim().min(1).max(240),
   timeWindow: timeWindowSchema,
 });
+const questionSchema = z.string().trim().min(1).max(300);
 export const informationTaskSchema = z.object({
   type: z.literal("information"),
-  questions: z.array(z.string().trim().min(1).max(300)).min(1).max(5),
+  questions: z.array(questionSchema).min(1).max(5),
 });
 export const callTaskSchema = z.discriminatedUnion("type", [
   reservationTaskSchema,
@@ -151,3 +152,63 @@ export type CreateCallInput = z.infer<typeof createCallSchema>;
 export type CallTask = z.infer<typeof callTaskSchema>;
 export type CallState = (typeof callStates)[number];
 export type PaymentState = (typeof paymentStates)[number];
+
+export const questionCallInputSchema = createCallSchema.safeExtend({
+  task: informationTaskSchema.extend({ questions: z.tuple([questionSchema]) }),
+});
+
+// Omit the input and region so legacy workers reject this job before dialing.
+export const questionCallDispatchSchema = z.strictObject({
+  kind: z.literal("outbound_question"),
+  callId: z.uuid(),
+  authorizationId: z.uuid(),
+});
+
+export const questionCallDialRequestSchema = z.strictObject({
+  authorizationId: z.uuid(),
+  workerId: z.uuid(),
+});
+
+export const questionCallDialReplySchema = z.discriminatedUnion("granted", [
+  z.strictObject({
+    granted: z.literal(true),
+    input: questionCallInputSchema,
+    region: z.enum(["eu", "us"]),
+    expiresAt: z.iso.datetime(),
+  }),
+  z.strictObject({ granted: z.literal(false) }),
+]);
+
+export const questionCallAnswerSchema = z.discriminatedUnion("status", [
+  z.strictObject({
+    status: z.literal("answered"),
+    answer: z.string().trim().min(1).max(1000),
+  }),
+  z.strictObject({
+    status: z.enum(["unclear", "declined", "unreachable"]),
+  }),
+]);
+
+export const questionCallRecordingConsentSchema = z.strictObject({
+  decision: z.enum(["granted", "declined", "withdrawn"]),
+  at: z.iso.datetime(),
+});
+
+export const questionCallRecordingSchema = z.discriminatedUnion("state", [
+  z.strictObject({
+    state: z.literal("ready"),
+    expiresAt: z.iso.datetime(),
+    transcript: z
+      .array(
+        z.strictObject({
+          speaker: z.enum(["agent", "business"]),
+          text: z.string().trim().min(1).max(4000),
+          at: z.iso.datetime(),
+        }),
+      )
+      .max(2000),
+  }),
+  z.strictObject({
+    state: z.enum(["processing", "unavailable", "expired"]),
+  }),
+]);
