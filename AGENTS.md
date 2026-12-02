@@ -92,7 +92,7 @@ requires it.
 - Do not record before consent is captured in application state. If recording is
   absent, remove recording claims from product documentation.
 - Make retention and deletion deterministic, observable, and retryable across
-  PostgreSQL, R2, LiveKit, and telephony providers.
+  PostgreSQL, R2, LiveKit, Langfuse, and telephony providers.
 - Preserve per-client webhook secrets, raw-body signatures, replay protection,
   HTTPS-only delivery, redirect blocking, and private-network rejection.
 - Revisit destination, consent, disclosure, recording, and caller-ID rules before

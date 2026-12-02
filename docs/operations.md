@@ -155,8 +155,9 @@ lk agent update-secrets --id "$agent_id" --secrets-file "$langfuse_secrets_file"
 ```
 
 Changing secrets rolls the worker. Langfuse export is disabled if any of the
-three values is missing. Leave `LIVEKIT_TELEMETRY_ALLOW_PII` unset. Check the
-LiveKit Cloud project's Observability settings. Project PII redaction
+three values is missing. Leave `LANGFUSE_LOG_LEVEL` unset. Debug logging writes
+full span attributes to worker logs. Leave `LIVEKIT_TELEMETRY_ALLOW_PII` unset.
+Check the LiveKit Cloud project's Observability settings. Project PII redaction
 overrides the worker's policy, so it must be off for operator content to
 reach Langfuse.
 See [LiveKit agent secrets](https://docs.livekit.io/deploy/agents/secrets/) and
@@ -166,9 +167,10 @@ Find a call by its Langfuse session ID, which matches the call ID across
 attempts. Traces include funding source, task type, region, timing, model
 usage, tool names and error status, and AMD outcomes. Operator-funded calls
 can also include instructions, transcripts, and tool inputs and outputs,
-including speech from the business. Stripe, x402, and jobs with missing or
-unknown funding metadata export traces with call content stripped. The worker
-omits room names and does not add destination numbers as trace attributes.
+including speech from the business and the callback recipient. Stripe, x402,
+and jobs with missing or unknown funding metadata export only the allowed
+diagnostic attributes. The worker omits room names and does not add destination
+numbers as trace attributes.
 
 Deleting an operator call from AgentCaller leaves its Langfuse traces in the
 project until retention cleanup. For earlier removal, use the call ID as

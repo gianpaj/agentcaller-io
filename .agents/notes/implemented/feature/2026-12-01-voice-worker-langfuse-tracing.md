@@ -13,8 +13,9 @@ debugging.
 
 The platform dispatches the stored funding source. The worker installs a
 job-scoped tracer provider and uses the call ID as the Langfuse session ID.
-LiveKit's redaction processor runs before export. Only operator funding
-permits content, subject to LiveKit Cloud's project redaction setting.
+Only operator funding permits content, subject to LiveKit Cloud's project
+redaction setting. Redacted spans keep an explicit set of diagnostic
+attributes and numeric usage metrics.
 
 ## Alternatives considered
 
@@ -22,11 +23,19 @@ permits content, subject to LiveKit Cloud's project redaction setting.
   client and operator calls on a shared worker.
 - A new logging path would duplicate the spans LiveKit already emits for
   voice turns, model usage, tools, and answering-machine detection.
+- LiveKit's redaction filter alone leaves attributes without a PII marker,
+  including the model's free-text reason for answering-machine detection.
 
 ## Consequences
 
 The worker accepts older dispatches and unrecognized funding values with
-redacted tracing. Shutdown flushes the batch. A process crash can lose
-unflushed spans. Langfuse retention and session deletion are managed
-separately from AgentCaller call deletion. See the
-[operator runbook](../../../../docs/operations.md#langfuse-tracing).
+redacted tracing. The connect worker flushes after closing both sessions.
+The task worker flushes after reporting the terminal outcome. A process
+crash can lose unflushed spans.
+
+## Open questions
+
+Live export requires 90-day project retention. Langfuse supports manual
+session deletion until the AgentCaller deletion workflow covers it.
+See the [operator runbook](../../../../docs/operations.md#langfuse-tracing)
+and [release checklist](../../../../docs/release-readiness.md#6-complete-personal-data-retention-and-deletion).
