@@ -62,11 +62,12 @@ starting.
 7. Pages: move each page's data reads under `<Suspense>` with a skeleton that
    matches the page. Keep `app/app/loading.tsx` as the fallback for pages not
    yet converted.
-8. Navigation: decide whether `NavLink`'s prefetch on intent still helps.
-   With Partial Prefetching on, `prefetch={true}` no longer includes uncached
-   dynamic content, and the guide says to remove it for session content once
-   the lookup is cached. If the App Shell makes tab switches instant, remove
-   the intent upgrade.
+8. Navigation: `NavLink` in `call-navigation.tsx` calls
+   `router.prefetch(href, { kind: "full" })` on intent. The partial
+   prefetching guide and its adoption skill look for `<Link prefetch={true}>`,
+   so they will miss this call. Check what a full router prefetch fetches
+   with `partialPrefetching` on. If the App Shell already makes tab switches
+   instant, remove the call.
 9. Add an `instant()` test from `@next/playwright` for each bottom-navigation
    tab. It asserts the frame is visible before any network request.
 
