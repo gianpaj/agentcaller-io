@@ -68,10 +68,13 @@ it.each([
       "gen_ai.system_instructions": "Test instructions",
       "gen_ai.tool.call.arguments": '{"test":true}',
     };
+    const amdReason = "Test greeting quoted by AMD";
     const span = telemetry.tracer.startSpan({
       name: "voice_turn",
       attributes: {
         ...content,
+        "lk.amd.reason": amdReason,
+        "lk.new_model_text": "Unclassified test text",
         [ATTRIBUTE_REDACTION_ENABLED]: projectRedaction,
         "lk.pii.room_name": "test-room",
         "gen_ai.usage.input_tokens": 15,
@@ -80,6 +83,7 @@ it.each([
         "lk.amd.category": "human",
       },
     });
+    span.addEvent("model_event", { content: "Unclassified test text" });
     try {
       span.end();
       await provider?.forceFlush();
@@ -97,6 +101,13 @@ it.each([
         "lk.amd.category": "human",
       });
       expect(attributes["lk.pii.room_name"]).toBeUndefined();
+      expect(attributes["lk.amd.reason"]).toBe(
+        retainsContent ? amdReason : undefined,
+      );
+      if (!retainsContent) {
+        expect(attributes["lk.new_model_text"]).toBeUndefined();
+        expect(traces[0]!.events).toEqual([]);
+      }
       for (const [key, value] of Object.entries(content)) {
         expect(attributes[key]).toBe(retainsContent ? value : undefined);
       }
