@@ -106,7 +106,8 @@ local mocks and a successful conversation do not establish carrier safety.
       does not remove this personal data.
 - [ ] Implement and test deterministic, retryable connect_me deletion/expiry
       after provider cleanup and financial reconciliation. Its deletion endpoint
-      currently rejects requests; identify which financial facts must survive.
+      currently rejects requests. Identify which financial facts must survive.
+      Include Langfuse traces for operator-funded calls in the deletion workflow.
 - [ ] Decide how the landing-page waitlist handles personal data: a retention
       period for the `waitlist` table, including unconfirmed rows, and a
       privacy notice on the form. Signups confirm their address by email;
@@ -164,7 +165,9 @@ These are not prerequisites for the bounded saved-card pilot:
 ## Broader prototype gaps outside this pilot
 
 - Generic reservation/appointment/availability/information tasks need validated
-  task-specific results and independently tested language behavior.
+  task-specific results and independently tested language behavior. See the
+  [outbound questions and recordings plan](../plans/2026-12-02-outbound-questions-and-recordings.md)
+  for the first tests of business question calls.
 - Generic x402 variable usage authorization and settlement need a supported
   payment scheme and durable crash/replay recovery. This is separate from Stripe.
   Testnet onboarding and an end-to-end payment harness are missing, including

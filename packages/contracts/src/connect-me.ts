@@ -131,12 +131,6 @@ export const connectEventSchema = z.object({
   reason: z.enum(connectReasons).optional(),
 });
 export type ConnectEvent = z.infer<typeof connectEventSchema>;
-export const connectDispatchSchema = z.object({
-  callId: z.string().uuid(),
-  attemptId: z.string().uuid(),
-  kind: z.literal("connect_me"),
-});
-
 export const businessDestinationErrors = {
   format:
     "Use international format: +34, +39, or +353 followed by digits only.",

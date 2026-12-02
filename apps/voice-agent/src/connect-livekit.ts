@@ -49,6 +49,7 @@ export async function connectLiveKit(
   ctx: JobContext,
   callId: string,
   attemptId: string,
+  flushTraces?: () => Promise<void>,
 ) {
   const workerId = randomUUID();
   const request = (
@@ -194,7 +195,13 @@ export async function connectLiveKit(
     await Promise.allSettled(sessions.map((s) => s.close()));
     await callbackRoom.disconnect().catch(() => {});
   };
-  ctx.addShutdownCallback(cleanup);
+  ctx.addShutdownCallback(async () => {
+    try {
+      await cleanup();
+    } finally {
+      await flushTraces?.();
+    }
+  });
   const heartbeat = setInterval(() => {
     void command("heartbeat")
       .then((ok) => {
