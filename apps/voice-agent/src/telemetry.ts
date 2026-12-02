@@ -1,9 +1,13 @@
 import type { CallTask, fundingSources } from "@agentcaller/contracts";
-import { LangfuseSpanProcessor } from "@langfuse/otel";
+import {
+  LangfuseSpanProcessor,
+  type LangfuseSpanProcessorParams,
+} from "@langfuse/otel";
 import { ATTRIBUTE_REDACTION_ENABLED, telemetry } from "@livekit/agents";
 import {
   NodeTracerProvider,
   NoopSpanProcessor,
+  type ReadableSpan,
   type Span,
   type SpanExporter,
 } from "@opentelemetry/sdk-trace-node";
@@ -53,6 +57,37 @@ export function allowPiiFor(fundingSource: unknown) {
   return fundingSource === "operator";
 }
 
+class CallSpanProcessor extends LangfuseSpanProcessor {
+  constructor(
+    options: LangfuseSpanProcessorParams,
+    private readonly allowPii: boolean,
+  ) {
+    super(options);
+  }
+
+  override onEnd(span: ReadableSpan) {
+    const attributes = { ...span.attributes };
+    delete attributes[telemetry.traceTypes.ATTR_ROOM_NAME];
+    const redact = !this.allowPii || telemetry.redactionEnabled(attributes);
+    if (redact) {
+      for (const [key, value] of Object.entries(attributes)) {
+        if (redactedAttributes.has(key)) continue;
+        if (key.startsWith("gen_ai.usage.") && typeof value === "number")
+          continue;
+        delete attributes[key];
+      }
+    }
+    // LiveKit Cloud exports the original span independently.
+    const langfuseSpan: ReadableSpan = Object.create(span, {
+      attributes: { value: attributes },
+      events: { value: redact ? [] : span.events },
+      links: { value: redact ? [] : span.links },
+      status: { value: redact ? { code: span.status.code } : span.status },
+    });
+    super.onEnd(langfuseSpan);
+  }
+}
+
 export function setupLangfuse(call: TraceCall, exporter?: SpanExporter) {
   const { LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL } =
     process.env;
@@ -71,30 +106,20 @@ export function setupLangfuse(call: TraceCall, exporter?: SpanExporter) {
         "langfuse.trace.metadata.region": call.region,
       });
     },
-    onEnding(span: Span) {
-      const { attributes } = span;
-      delete attributes[telemetry.traceTypes.ATTR_ROOM_NAME];
-      if (allowPii && !telemetry.redactionEnabled(attributes)) return;
-      for (const [key, value] of Object.entries(attributes)) {
-        if (redactedAttributes.has(key)) continue;
-        if (key.startsWith("gen_ai.usage.") && typeof value === "number")
-          continue;
-        delete attributes[key];
-      }
-      span.events.length = 0;
-      span.setStatus({ code: span.status.code });
-    },
   });
 
   let langfuse: LangfuseSpanProcessor;
   try {
-    langfuse = new LangfuseSpanProcessor({
-      baseUrl: LANGFUSE_BASE_URL,
-      publicKey: LANGFUSE_PUBLIC_KEY,
-      secretKey: LANGFUSE_SECRET_KEY,
-      shouldExportSpan: () => true,
-      exporter,
-    });
+    langfuse = new CallSpanProcessor(
+      {
+        baseUrl: LANGFUSE_BASE_URL,
+        publicKey: LANGFUSE_PUBLIC_KEY,
+        secretKey: LANGFUSE_SECRET_KEY,
+        shouldExportSpan: () => true,
+        exporter,
+      },
+      allowPii,
+    );
   } catch {
     console.warn("Could not configure Langfuse tracing");
     return undefined;

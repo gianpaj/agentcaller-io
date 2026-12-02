@@ -14,8 +14,9 @@ debugging.
 The platform dispatches the stored funding source. The worker installs a
 job-scoped tracer provider and uses the call ID as the Langfuse session ID.
 Only operator funding permits content, subject to LiveKit Cloud's project
-redaction setting. Redacted spans keep an explicit set of diagnostic
-attributes and numeric usage metrics.
+redaction setting. The Langfuse processor filters its own copy of each span.
+Redacted copies keep an explicit set of diagnostic attributes and numeric
+usage metrics. LiveKit Cloud keeps the session identifiers it adds.
 
 ## Alternatives considered
 

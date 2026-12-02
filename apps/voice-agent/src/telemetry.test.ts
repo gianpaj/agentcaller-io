@@ -69,10 +69,16 @@ it.each([
       "gen_ai.tool.call.arguments": '{"test":true}',
     };
     const amdReason = "Test greeting quoted by AMD";
+    const liveKitMetadata = {
+      room_id: "test-room-id",
+      job_id: "test-job-id",
+      "lk.agent_name": "test-agent",
+    };
     const span = telemetry.tracer.startSpan({
       name: "voice_turn",
       attributes: {
         ...content,
+        ...liveKitMetadata,
         "lk.amd.reason": amdReason,
         "lk.new_model_text": "Unclassified test text",
         [ATTRIBUTE_REDACTION_ENABLED]: projectRedaction,
@@ -90,6 +96,10 @@ it.each([
       const traces = exporter.getFinishedSpans();
       expect(traces).toHaveLength(1);
       const { attributes } = traces[0]!;
+      expect(traces[0]!.spanContext()).toEqual(span.spanContext());
+      expect(span).toMatchObject({
+        attributes: { ...liveKitMetadata, "lk.amd.reason": amdReason },
+      });
       expect(attributes).toMatchObject({
         "langfuse.session.id": call.callId,
         "langfuse.trace.metadata.funding_source": fundingSource ?? "unknown",
@@ -106,6 +116,9 @@ it.each([
       );
       if (!retainsContent) {
         expect(attributes["lk.new_model_text"]).toBeUndefined();
+        for (const key of Object.keys(liveKitMetadata)) {
+          expect(attributes[key]).toBeUndefined();
+        }
         expect(traces[0]!.events).toEqual([]);
       }
       for (const [key, value] of Object.entries(content)) {
