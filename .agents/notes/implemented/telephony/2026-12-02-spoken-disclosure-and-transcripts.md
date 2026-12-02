@@ -21,6 +21,11 @@ bind room audio without the session data stream. They send lifecycle events
 without transcripts. The platform ignores transcript fields from older workers
 and preserves saved transcripts for authorized readers.
 
+The LiveKit audio simulation runs the same introduction and inference
+configuration in a separate worker with no dialing or platform access. The
+agent's chat history omits the fixed speech. The test checks the simulated
+recipient's transcription of the audio and requires completed playout.
+
 ## Alternatives considered
 
 - Ask the model to disclose itself. A prompt cannot guarantee the first
@@ -30,6 +35,9 @@ and preserves saved transcripts for authorized readers.
   chance to stay silent and navigate menus before it speaks.
 - Keep LiveKit at its project recording default. A project setting cannot
   establish consent for an individual call.
+- Run simulations through the outbound worker. A LiveKit simulated callee
+  joins the room directly. A separate entry point keeps the simulation from
+  reaching the code that places a call or reports to the platform.
 
 ## Consequences
 
