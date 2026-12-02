@@ -10,7 +10,12 @@ const state = vi.hoisted(() => ({
   deleted: [] as string[],
   digit: "1",
   earlyDigit: "",
-  answers: [] as Array<{ category: string; transcript?: string }>,
+  answers: [] as Array<{
+    category: string;
+    transcript?: string;
+    reason?: string;
+    delayMs?: number;
+  }>,
   menuDigit: "3",
   outcome: "human",
   callId: "00000000-0000-4000-8000-000000000001",
@@ -141,7 +146,11 @@ vi.mock("@livekit/agents", () => {
       },
       AMD: class {
         async execute() {
-          return state.answers.shift() ?? { category: "human" };
+          const answer = state.answers.shift() ?? { category: "human" };
+          if (answer.delayMs) {
+            await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
+          }
+          return answer;
         }
         async aclose() {}
       },
@@ -412,6 +421,35 @@ it("cancellation wins over acceptance", async () => {
   state.cancel = true;
   await run();
   expect(state.moves).toHaveLength(0);
+});
+
+it("waits silently through answer-detection timeouts after a menu digit", async () => {
+  state.input.task.maxIvrDigits = 1;
+  state.answers = [
+    {
+      category: "machine-ivr",
+      transcript: "Pulse 3 para hablar con recepción.",
+    },
+    { category: "uncertain", reason: "no_speech_timeout", delayMs: 10000 },
+    { category: "uncertain", reason: "detection_timeout", delayMs: 20000 },
+    { category: "human" },
+  ];
+
+  await run(31);
+
+  expect(state.sessions[0].sequence.slice(0, 4)).toEqual([
+    "menu",
+    "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
+    "playout",
+    "reply",
+  ]);
+  expect(
+    state.rooms[0].localParticipant.publishDtmf,
+  ).toHaveBeenCalledExactlyOnceWith(3, "3");
+  expect(state.commands.at(-1)).toMatchObject({
+    action: "finish",
+    reason: "connected",
+  });
 });
 it.each(["machine-vm", "machine-unavailable", "uncertain", "machine-ivr"])(
   "stops %s before calling back",

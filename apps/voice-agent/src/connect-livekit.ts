@@ -423,6 +423,16 @@ export async function connectLiveKit(
                 digit,
               ),
             ]);
+            // Transfers can ring or play hold music until the handoff recipient answers.
+            // The outer waitingSeconds timer still bounds all detection passes together.
+            while (
+              answer.category === "uncertain" &&
+              (answer.reason === "no_speech_timeout" ||
+                answer.reason === "detection_timeout")
+            ) {
+              abort.signal.throwIfAborted();
+              answer = await amd.execute();
+            }
           }
           if (answer.category === "machine-vm") return "voicemail";
           if (answer.category !== "human") return "uncertain_answer";
