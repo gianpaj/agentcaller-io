@@ -69,7 +69,8 @@ playback continues.
 - Define how the phone agent reports consent and what the app reads to show a
   recording, its expiry, and transcript lines. Add test examples for an answer
   and for recordings that are processing, ready, unavailable, or expired.
-  Check that existing requests and saved calls still load.
+  Check that existing requests still parse. PR 7 tests saved call playback and
+  transcripts through the portal.
 
 ### PR 2. Say "I'm an AI assistant" first
 
@@ -98,11 +99,14 @@ machine-readable marking of the synthetic voice. [EU AI Act, Article 50](https:/
 
 ### PR 3. Check permission and dial once
 
-- Reuse the existing call API. Keep question calls off by default. Before
-  handing a call to the phone agent, check that the operator is enabled, the number is on the
-  approved list, the rate is approved, and the time and spending limits are
-  valid. Reject requests outside the approved kinds of business questions.
-  Save the call and permission before telling the phone agent to start.
+- Reuse the existing call API. Keep question calls off by default. Before handing
+  a call to the phone agent, check that the operator is enabled, the number and
+  rate are approved, and the time and spending limits are valid. Reject requests
+  outside the approved kinds of business questions. Save the call and its one-time
+  dial permit before telling the phone agent to start.
+- Operator funding currently allows Connect me only. Update the operator funding
+  check and add a migration to allow approved question calls under their own
+  switch. Match the database change in the Drizzle schema.
 - Give the assigned phone agent explicit permission to dial once. The server
   can return HTTP success for a call event it ignored, so require a response
   that explicitly grants permission. Repeat submissions, duplicate messages,
@@ -135,11 +139,13 @@ machine-readable marking of the synthetic voice. [EU AI Act, Article 50](https:/
 
 ### PR 5. Save recordings privately and delete them on time
 
-- Save the person's recording decision and when they made it. Track recording
-  progress separately from the call. Let the server start and stop recording
-  through LiveKit Egress, LiveKit's recording service. Write audio to private
-  R2 storage with credentials limited to that bucket. Mark the recording
-  ready after LiveKit confirms the upload for the expected call, room, and file.
+- Save the person's recording decision and when they made it. Reject legacy call
+  events that try to set a recording key or a yes/no consent field on a question
+  call. Track recording progress separately from the call. Let the server start
+  and stop recording through LiveKit Egress, LiveKit's recording service. Write
+  audio to private R2 storage with credentials limited to that bucket. Mark the
+  recording ready after LiveKit confirms the upload for the expected call, room,
+  and file.
 - Check that the browser can play and seek the audio. Verify LiveKit can run
   enough recordings for the pilot and use the correct R2 address if the bucket
   is in the EU. Verify the signature on LiveKit's completion notices. Handle
@@ -177,9 +183,9 @@ machine-readable marking of the synthetic voice. [EU AI Act, Article 50](https:/
   Include what the person said and what the AI actually played. Leave out
   system instructions, tool output, and unrelated personal details. Stop the
   recording and block access if the person withdraws consent or the agent
-  detects a transfer. Cancel pending
-  starts when the call ends. Test what happens if the agent crashes, the
-  upload fails, or a completion notice arrives after consent was withdrawn.
+  detects a transfer. Cancel pending starts when the call ends. Test what happens
+  if the agent crashes, the upload fails, or a completion notice arrives after
+  consent was withdrawn.
   [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/) ·
   [ePrivacy Directive, Article 5](https://eur-lex.europa.eu/eli/dir/2002/58/oj/eng)
 
@@ -193,6 +199,9 @@ machine-readable marking of the synthetic voice. [EU AI Act, Article 50](https:/
   or expired. Give the signed-in call owner a fresh link when they retry
   playback after a link expires. Test keyboard controls, seeking, and denial
   when another account tries to view the call. Run the portal lint checks.
+- Use the new recording format only for calls sent as question-call jobs.
+  Keep the existing format for saved legacy calls. Test that the portal still
+  displays old transcript lines that mark the business speaker as `user`.
 
 ### PR 8. Test the call and recording before opening the pilot
 

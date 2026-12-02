@@ -227,4 +227,15 @@ describe("question call recording", () => {
       ).toBe(false);
     },
   );
+
+  it("reserves the new recording view for question call transcripts", () => {
+    const transcript = [{ speaker: "user", text: "Yes.", at }];
+    expect(
+      questionCallRecordingSchema.safeParse({
+        state: "ready",
+        expiresAt,
+        transcript,
+      }).success,
+    ).toBe(false);
+  });
 });
