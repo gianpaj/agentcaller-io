@@ -3,6 +3,7 @@ import {
   connectDispatchSchema,
   createCallSchema,
 } from "@agentcaller/contracts";
+import { RoomEvent, type RemoteParticipant } from "@livekit/rtc-node";
 import { dirname, resolve } from "node:path";
 import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
@@ -87,6 +88,7 @@ export default defineAgent({
     await ctx.connect();
     const roomName = ctx.room.name;
     if (!roomName) throw new Error("Missing room name");
+    const businessIdentity = `business_${callId}`;
 
     const agent = new voice.Agent({
       instructions: instructions(metadata.input),
@@ -104,7 +106,7 @@ export default defineAgent({
       agentSession: session,
       room: ctx.room,
       inputOptions: {
-        participantIdentity: `business_${callId}`,
+        participantIdentity: businessIdentity,
         textEnabled: false,
       },
       outputOptions: { transcriptionEnabled: false },
@@ -112,6 +114,12 @@ export default defineAgent({
 
     let startedAt: number | undefined;
     let reported = false;
+    let businessDisconnected = false;
+    const onParticipantDisconnected = (participant: RemoteParticipant) => {
+      if (participant.identity === businessIdentity)
+        businessDisconnected = true;
+    };
+    ctx.room.on(RoomEvent.ParticipantDisconnected, onParticipantDisconnected);
 
     // The platform only ever settles a call it has been told is terminal, so this must run on
     // every exit path — normal hangup, worker shutdown, or a crash inside the session.
@@ -134,6 +142,10 @@ export default defineAgent({
     };
 
     ctx.addShutdownCallback(async () => {
+      ctx.room.off(
+        RoomEvent.ParticipantDisconnected,
+        onParticipantDisconnected,
+      );
       await rooms.deleteRoom(roomName).catch(() => {});
       await roomIO.close().catch(() => {});
       await reportTerminal("call.completed", { reason: "call_ended" });
@@ -147,7 +159,7 @@ export default defineAgent({
         metadata.input.destination,
         roomName,
         {
-          participantIdentity: `business_${callId}`,
+          participantIdentity: businessIdentity,
           fromNumber:
             metadata.region === "eu"
               ? legacyEnv.LIVEKIT_CALLER_ID_EU
@@ -170,6 +182,11 @@ export default defineAgent({
       session.updateOptions({ turnDetection: "stt" });
       await opening.waitForPlayout();
     } catch (error) {
+      if (startedAt !== undefined && businessDisconnected) {
+        await reportTerminal("call.completed", { reason: "call_ended" });
+        await rooms.deleteRoom(roomName).catch(() => {});
+        return;
+      }
       console.error("Voice session failed for", callId);
       const terminal = reportTerminal("call.failed", {
         // Before the answer, report the SIP result so busy and no-answer are told apart from

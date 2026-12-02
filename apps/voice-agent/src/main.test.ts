@@ -1,4 +1,6 @@
 import { inference, type JobContext } from "@livekit/agents";
+import { RoomEvent } from "@livekit/rtc-node";
+import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import worker from "./main.js";
 import { reportEvent } from "./platform.js";
@@ -59,6 +61,9 @@ vi.mock("livekit-server-sdk", () => ({
     deleteRoom = mocks.deleteRoom;
   },
 }));
+vi.mock("@livekit/rtc-node", () => ({
+  RoomEvent: { ParticipantDisconnected: "participantDisconnected" },
+}));
 
 vi.mock("./connect-livekit.js", () => ({ connectLiveKit: vi.fn() }));
 vi.mock("./platform.js", () => ({
@@ -98,7 +103,7 @@ function directCall(language: string, voiceId?: string) {
         },
       }),
     },
-    room: { name: "test-room" },
+    room: Object.assign(new EventEmitter(), { name: "test-room" }),
     connect: async () => {},
     addShutdownCallback: vi.fn(),
   } satisfies Pick<JobContext, "addShutdownCallback"> & Record<string, unknown>;
@@ -204,6 +209,37 @@ it.each([
     );
   },
 );
+
+it("reports a recipient hangup during disclosure as a completed call", async () => {
+  const ctx = directCall("en");
+  mocks.say.mockReturnValue({
+    interrupted: true,
+    exception: () => undefined,
+    waitForPlayout: async () => {
+      ctx.room.emit(RoomEvent.ParticipantDisconnected, {
+        identity: "business_00000000-0000-4000-8000-000000000001",
+      });
+    },
+  });
+  mocks.audioPlayout.mockResolvedValue(undefined);
+
+  await worker.entry(ctx as unknown as JobContext);
+  await ctx.addShutdownCallback.mock.calls[0][0]();
+
+  expect(mocks.generateReply).not.toHaveBeenCalled();
+  expect(reportEvent).toHaveBeenLastCalledWith(
+    "00000000-0000-4000-8000-000000000001",
+    {
+      type: "call.completed",
+      answered: true,
+      durationSeconds: expect.any(Number),
+      outcome: { reason: "call_ended" },
+    },
+  );
+  expect(
+    vi.mocked(reportEvent).mock.calls.map(([, event]) => event.type),
+  ).toEqual(["call.dialing", "call.in_progress", "call.completed"]);
+});
 
 it.each([
   { playbackPosition: 0, interrupted: false },
