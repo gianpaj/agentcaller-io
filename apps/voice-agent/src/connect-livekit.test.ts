@@ -57,13 +57,16 @@ vi.mock("./platform.js", () => ({
   }),
 }));
 vi.mock("@livekit/agents", () => {
+  class Model {
+    constructor(public options: Record<string, unknown>) {}
+  }
   class Session {
     input = { setAudioEnabled: vi.fn() };
     output = { setAudioEnabled: vi.fn() };
     agent: any;
     room: any;
     messages: string[] = [];
-    constructor(public options: any) {
+    constructor(public options: { stt: Model; llm: Model; tts: Model }) {
       state.sessions.push(this);
     }
     async start(options: any) {
@@ -110,15 +113,7 @@ vi.mock("@livekit/agents", () => {
       },
     },
     llm: { tool: (options: any) => options },
-    inference: {
-      STT: class {
-        constructor(public options: any) {}
-      },
-      LLM: class {},
-      TTS: class {
-        constructor(public options: any) {}
-      },
-    },
+    inference: { STT: Model, LLM: Model, TTS: Model },
   };
 });
 vi.mock("livekit-server-sdk", () => {
@@ -261,6 +256,18 @@ async function run(seconds = 1, assignedRoom = "business-test") {
 it("connects an unnamed room before dialing and joins only after callback DTMF", async () => {
   await run();
   expect(state.roomConnections).toBe(1);
+  expect(state.sessions[0].options.stt.options).toMatchObject({
+    model: "xai/stt-2",
+    language: "es",
+  });
+  expect(state.sessions[0].options.llm.options).toMatchObject({
+    model: "xai/grok-4.3",
+    modelOptions: { temperature: 0.1, reasoning_effort: "none" },
+  });
+  expect(state.sessions.map((s) => s.options.tts.options.language)).toEqual([
+    "es-ES",
+    "it",
+  ]);
   expect(state.dials.map((d) => d[2])).toEqual([
     "business-test",
     "callback-test",
@@ -369,6 +376,13 @@ it("uses separate Italian business caller ID and Spanish callback", async () => 
   await run();
   expect(state.dials[0][3].fromNumber).toBe("+39061234560");
   expect(state.dials[1][1]).toBe("+34612345678");
+  expect(state.sessions[1].options.stt.options).toMatchObject({
+    model: "xai/stt-2",
+    language: "es",
+  });
+  expect(state.sessions[1].options.tts.options).toMatchObject({
+    language: "es-ES",
+  });
 });
 
 function useIrishBusiness() {
@@ -407,7 +421,7 @@ it("speaks English on the Irish leg, joins on press 1, and clears both rooms", a
     }),
   );
   expect(business.messages[0]).toContain("Please hold while I connect you");
-  expect(callback.options.tts.options.language).toBe("es");
+  expect(callback.options.tts.options.language).toBe("es-ES");
   expect(callback.messages[0]).toContain("Pulse 1");
   expect(state.moves).toEqual([
     ["callback-test", `callback_${state.attemptId}`, "business-test"],

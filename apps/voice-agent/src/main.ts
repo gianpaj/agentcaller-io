@@ -1,10 +1,4 @@
-import {
-  cli,
-  defineAgent,
-  inference,
-  voice,
-  ServerOptions,
-} from "@livekit/agents";
+import { cli, defineAgent, voice, ServerOptions } from "@livekit/agents";
 import {
   connectDispatchSchema,
   createCallSchema,
@@ -18,6 +12,7 @@ import { reportEvent, type TranscriptEntry } from "./platform.js";
 
 import { connectLiveKit } from "./connect-livekit.js";
 import { sipFailure } from "./connect-flow.js";
+import { callInference } from "./call-inference.js";
 
 const dispatchSchema = z.object({
   callId: z.uuid(),
@@ -114,21 +109,12 @@ export default defineAgent({
     const agent = new voice.Agent({
       instructions: instructions(metadata.input),
     });
-    const session = new voice.AgentSession({
-      stt: new inference.STT({
-        model: "xai/stt-1",
-        language: metadata.input.language,
+    const session = new voice.AgentSession(
+      callInference(metadata.input.language, metadata.input.voiceId, {
+        temperature: 0.2,
+        max_completion_tokens: 700,
       }),
-      llm: new inference.LLM({
-        model: "xai/grok-4-1-fast-non-reasoning",
-        modelOptions: { temperature: 0.2, max_completion_tokens: 700 },
-      }),
-      tts: new inference.TTS({
-        model: "xai/tts-1",
-        voice: metadata.input.voiceId ?? "ara",
-        language: metadata.input.language,
-      }),
-    });
+    );
 
     let startedAt: number | undefined;
     let reported = false;
