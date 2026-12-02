@@ -14,8 +14,8 @@ stores the request, the outcome, the lifecycle events and a transcript. Read the
 transcript with `GET /api/v1/calls/{id}/transcript`.
 
 `connect_me` jobs store the request, the attempts, the leg timings and the
-outcome. When tracing is enabled, operator-funded `connect_me` tests may retain
-conversation traces for up to 90 days.
+outcome. When tracing is enabled, Langfuse can store conversation traces from
+operator-funded `connect_me` tests until an operator deletes them.
 
 Call data stored in AgentCaller stays until you delete it.
 

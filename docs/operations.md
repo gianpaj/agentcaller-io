@@ -139,10 +139,9 @@ and requires working `moveParticipant` support in the deployed LiveKit project.
 ## Langfuse tracing
 
 Use the EU Langfuse project at `https://cloud.langfuse.com` for both voice
-worker regions. In **Project Settings → Data Retention**, set the project to
-90 days before enabling export. Choose a plan that supports automatic
-retention. The data access window only controls how far back you can query.
-See [Langfuse data retention](https://langfuse.com/docs/administration/data-retention).
+worker regions. On the Hobby plan, the 30-day access window limits how far
+back you can view and query traces. Langfuse stores traces until you delete
+them. See [Langfuse access and retention](https://langfuse.com/faq/all/data-access-vs-data-retention).
 
 Add these LiveKit Cloud agent secrets to the EU and US workers. Run the
 command once per deployed agent ID with a secrets file outside the repository.
@@ -172,9 +171,10 @@ and jobs with missing or unknown funding metadata export only the allowed
 diagnostic attributes. The worker omits room names and does not add destination
 numbers as trace attributes.
 
-Deleting an operator call from AgentCaller leaves its Langfuse traces in the
-project until retention cleanup. For earlier removal, use the call ID as
-`sessionId` to look up and delete all traces for that session.
+Delete Langfuse traces separately from the AgentCaller call. Within the
+30-day access window, use the call ID as `sessionId` to find and delete the
+traces. To delete traces later, capture their trace IDs before the window
+closes and use the trace deletion API.
 See [Langfuse session trace deletion](https://langfuse.com/docs/administration/data-deletion#delete-session-traces).
 
 ## Operator-funded testing

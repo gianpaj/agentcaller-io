@@ -34,9 +34,8 @@ redacted tracing. The connect worker flushes after closing both sessions.
 The task worker flushes after reporting the terminal outcome. A process
 crash can lose unflushed spans.
 
-## Open questions
-
-Live export requires 90-day project retention. Langfuse supports manual
-session deletion until the AgentCaller deletion workflow covers it.
+The EU Langfuse project uses Hobby, which keeps traces until manual deletion.
+The 30-day access window limits session lookups. Langfuse trace deletion
+is separate from AgentCaller call deletion.
 See the [operator runbook](../../../../docs/operations.md#langfuse-tracing)
 and [release checklist](../../../../docs/release-readiness.md#6-complete-personal-data-retention-and-deletion).
