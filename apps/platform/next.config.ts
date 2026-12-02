@@ -5,9 +5,10 @@ const nextConfig: NextConfig = {
   // self-hosted deployments and conflicts with Vercel's Next.js adapter.
   output: process.env.VERCEL ? undefined : "standalone",
   serverExternalPackages: ["postgres"],
-  // Reuse any visited dynamic page for 30s on client navigation. Server
-  // actions that call revalidatePath or set cookies still refresh it.
-  experimental: { staleTimes: { dynamic: 30 } },
+  // Reuse a visited or intent-prefetched page for 30s on client navigation.
+  // Server actions that call revalidatePath or set cookies still refresh it.
+  // Both apply app-wide, and 30s is the lowest static value Next.js accepts.
+  experimental: { staleTimes: { dynamic: 30, static: 30 } },
   async headers() {
     return [
       {
