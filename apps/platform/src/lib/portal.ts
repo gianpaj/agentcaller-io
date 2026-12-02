@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { clientProfiles } from "@agentcaller/database";
 import { eq } from "drizzle-orm";
 import { database } from "@/lib/database";
@@ -65,8 +66,10 @@ export async function requireHumanSession() {
  * Identity is the Supabase auth uid, which comes from the verified JWT `sub`. It is deliberately
  * not `user_metadata.user_name`: users can rewrite their own `user_metadata` via
  * `auth.updateUser()`, so a profile keyed on it can be claimed by anyone.
+ *
+ * Wrapped in React `cache()` so the portal layout and page share one lookup per request.
  */
-export async function loadClientProfile() {
+export const loadClientProfile = cache(async () => {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -100,7 +103,7 @@ export async function loadClientProfile() {
     return { user, profile: updated ?? profile };
   }
   return { user, profile };
-}
+});
 
 export async function requireClientProfile() {
   const { user, profile } = await loadClientProfile();

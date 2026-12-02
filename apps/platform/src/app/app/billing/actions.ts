@@ -54,6 +54,7 @@ export async function stopIntegrationSpending(form: FormData) {
 export async function stopCollection() {
   const { user, profile } = await owner();
   await withdrawCollectionConsent(profile.id, user.id);
+  revalidatePath("/app/billing");
   const [account] = await database()
     .select()
     .from(billingAccounts)

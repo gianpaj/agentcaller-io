@@ -4,6 +4,13 @@ How to configure, test and run an AgentCaller deployment. The public API
 documentation for agents and humans lives in `apps/docs`; release gates live in
 [release readiness](release-readiness.md).
 
+## Function region
+
+`apps/platform/vercel.json` pins Vercel Functions to `pdx1` (Oregon), next to
+the production Supabase project in `us-west-2`. Every portal page calls
+Supabase Auth and PostgreSQL, so a function in another region pays a
+cross-region round trip on each call. Change both together if Supabase moves.
+
 ## Scheduled drains
 
 `apps/platform/vercel.json` runs three Vercel Cron jobs every minute:
