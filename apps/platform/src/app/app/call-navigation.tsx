@@ -2,8 +2,9 @@
 
 import { CreditCard, History, Phone, Settings } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useRef, useState, type ComponentProps } from "react";
+import type { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
+import { usePathname, useRouter } from "next/navigation";
+import { useRef, type ComponentProps } from "react";
 
 const destinations = [
   { href: "/app", label: "Recents", Icon: History },
@@ -47,32 +48,31 @@ export function CallNavigation() {
 }
 
 /**
- * Prefetches the full page while the user shows intent: a pointer resting on
- * the link, focus or touch. Intent ends when the pointer leaves, focus moves or
- * the page changes, so a link never stays a full prefetch that Next.js would
- * refetch after every navigation.
+ * Prefetches the full page once the user shows intent: a pointer resting on the
+ * link for 80 ms, focus or touch. `router.prefetch` runs once per intent and
+ * keeps the result for `staleTimes.static`. Toggling `prefetch={true}` on the
+ * link instead did not fetch anything in Next.js 16.4.6.
  */
-function NavLink(props: ComponentProps<typeof Link>) {
-  const pathname = usePathname();
-  const [intentAt, setIntentAt] = useState<string | null>(null);
+function NavLink({
+  href,
+  ...props
+}: ComponentProps<typeof Link> & { href: string }) {
+  const router = useRouter();
   const dwell = useRef<number | undefined>(undefined);
-  const show = () => setIntentAt(pathname);
-  const hide = () => {
-    window.clearTimeout(dwell.current);
-    setIntentAt(null);
-  };
+  // `kind` is typed with Next.js's internal enum; "full" is its FULL value.
+  const prefetch = () =>
+    router.prefetch(href, { kind: "full" as PrefetchKind });
   return (
     <Link
       {...props}
-      prefetch={intentAt === pathname ? true : null}
+      href={href}
       // Skip links the pointer only crosses on its way to another tab.
       onMouseEnter={() => {
-        dwell.current = window.setTimeout(show, 80);
+        dwell.current = window.setTimeout(prefetch, 80);
       }}
-      onMouseLeave={hide}
-      onFocus={show}
-      onBlur={hide}
-      onTouchStart={show}
+      onMouseLeave={() => window.clearTimeout(dwell.current)}
+      onFocus={prefetch}
+      onTouchStart={prefetch}
     />
   );
 }
