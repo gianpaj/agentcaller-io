@@ -14,6 +14,7 @@ import {
 
 type TraceCall = {
   callId: string;
+  clientId: string | undefined;
   fundingSource: (typeof fundingSources)[number] | undefined;
   kind: CallTask["type"];
   region: "eu" | "us";
@@ -61,6 +62,7 @@ class CallSpanProcessor extends LangfuseSpanProcessor {
   constructor(
     options: LangfuseSpanProcessorParams,
     private readonly allowPii: boolean,
+    private readonly clientId: string | undefined,
   ) {
     super(options);
   }
@@ -77,6 +79,7 @@ class CallSpanProcessor extends LangfuseSpanProcessor {
         delete attributes[key];
       }
     }
+    if (this.clientId) attributes["langfuse.user.id"] = this.clientId;
     // LiveKit Cloud exports the original span independently.
     const langfuseSpan: ReadableSpan = Object.create(span, {
       attributes: { value: attributes },
@@ -119,6 +122,7 @@ export function setupLangfuse(call: TraceCall, exporter?: SpanExporter) {
         exporter,
       },
       allowPii,
+      call.clientId,
     );
   } catch {
     console.warn("Could not configure Langfuse tracing");

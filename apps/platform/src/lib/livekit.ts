@@ -27,20 +27,20 @@ export function roomNameForCall(callId: string) {
 }
 
 export async function dispatchCall(
-  callId: string,
+  call: { id: string; clientId: string; fundingSource: string },
   input: CreateCallInput,
-  fundingSource: string,
 ) {
   const env = getLiveKitEnv();
   const region = input.destinationCountry === "ES" ? "eu" : "us";
   const agentName =
     region === "eu" ? env.LIVEKIT_AGENT_EU : env.LIVEKIT_AGENT_US;
-  const roomName = roomNameForCall(callId);
+  const roomName = roomNameForCall(call.id);
   const metadata = taskDispatchSchema.parse({
-    callId,
+    callId: call.id,
+    clientId: call.clientId,
     input,
     region,
-    fundingSource,
+    fundingSource: call.fundingSource,
   });
   if (!dispatchClient)
     dispatchClient = new AgentDispatchClient(...credentials());
@@ -76,10 +76,11 @@ export async function dispatchConnectAttempt(
   room: string,
 ) {
   const { authorizeConnectFunding } = await import("./billing-authority");
-  const fundingSource = await authorizeConnectFunding(callId);
+  const { clientId, fundingSource } = await authorizeConnectFunding(callId);
   const metadata = connectDispatchSchema.parse({
     kind: "connect_me",
     callId,
+    clientId,
     attemptId,
     fundingSource,
   });

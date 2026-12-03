@@ -83,6 +83,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+const clientId = "8d50d270-6998-4a14-9f62-356e5bae76de";
+
 function directCall(
   language: string,
   voiceId?: string,
@@ -103,6 +105,7 @@ function directCall(
     job: {
       metadata: JSON.stringify({
         callId: "00000000-0000-4000-8000-000000000001",
+        clientId,
         fundingSource,
         region: "us",
         input: {
@@ -199,6 +202,7 @@ it.each([
     });
     expect(mocks.setupLangfuse).toHaveBeenCalledExactlyOnceWith({
       callId,
+      clientId,
       fundingSource: "x402",
       kind: "information",
       region: "us",
@@ -320,12 +324,17 @@ it.each([
 );
 
 it.each([
-  [undefined, undefined],
-  ["future_source", undefined],
-  ["operator", "operator"],
+  [undefined, undefined, undefined, undefined],
+  ["future_source", undefined, "invalid-id", undefined],
+  ["operator", "operator", clientId, clientId],
 ] as const)(
   "starts tracing a connect job with funding %s before the call starts",
-  async (dispatchFunding, fundingSource) => {
+  async (
+    dispatchFunding,
+    fundingSource,
+    dispatchClientId,
+    expectedClientId,
+  ) => {
     const callId = "9aa068f1-8c0f-40c3-8755-8af1977db0c7";
     const attemptId = "3319628f-06ef-46a1-b692-780b53b22b6a";
     const forceFlush = vi
@@ -337,6 +346,7 @@ it.each([
       job: {
         metadata: JSON.stringify({
           callId,
+          clientId: dispatchClientId,
           attemptId,
           kind: "connect_me",
           fundingSource: dispatchFunding,
@@ -349,6 +359,7 @@ it.each([
 
     expect(mocks.setupLangfuse).toHaveBeenCalledExactlyOnceWith({
       callId,
+      clientId: expectedClientId,
       fundingSource,
       kind: "connect_me",
       region: "eu",

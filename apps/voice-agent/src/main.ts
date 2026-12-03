@@ -18,16 +18,15 @@ import { callInference } from "./call-inference.js";
 import { playDisclosure } from "./disclosure.js";
 import { setupLangfuse } from "./telemetry.js";
 
-// Queued jobs from an older platform still run with redacted tracing.
-const jobFundingSource = taskDispatchSchema.shape.fundingSource
-  .optional()
-  .catch(undefined);
-const taskJobSchema = taskDispatchSchema.extend({
-  fundingSource: jobFundingSource,
-});
-const connectJobSchema = connectDispatchSchema.extend({
-  fundingSource: jobFundingSource,
-});
+// Trace metadata is optional when consuming queued jobs from older platforms.
+const jobTraceMetadata = {
+  clientId: taskDispatchSchema.shape.clientId.optional().catch(undefined),
+  fundingSource: taskDispatchSchema.shape.fundingSource
+    .optional()
+    .catch(undefined),
+};
+const taskJobSchema = taskDispatchSchema.extend(jobTraceMetadata);
+const connectJobSchema = connectDispatchSchema.extend(jobTraceMetadata);
 
 /**
  * The task is client-supplied and reaches the model verbatim. Fencing it keeps a crafted
@@ -66,6 +65,7 @@ export default defineAgent({
     const { callId, fundingSource } = metadata;
     const provider = setupLangfuse({
       callId,
+      clientId: metadata.clientId,
       fundingSource,
       kind: "kind" in metadata ? metadata.kind : metadata.input.task.type,
       region: "region" in metadata ? metadata.region : "eu",

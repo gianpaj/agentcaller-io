@@ -187,7 +187,9 @@ See [LiveKit agent secrets](https://docs.livekit.io/deploy/agents/secrets/) and
 [LiveKit PII redaction](https://docs.livekit.io/testing/observability/pii-redaction/).
 
 Find a call by its Langfuse session ID, which matches the call ID across
-attempts. Traces include funding source, task type, region, timing, model
+attempts. In the Users view, find calls by the owning AgentCaller client profile
+UUID. Jobs queued without a profile UUID still export traces and have no user ID.
+Traces include funding source, task type, region, timing, model
 usage, tool names and error status, and AMD outcomes. Operator-funded calls
 can also include instructions, transcripts, and tool inputs and outputs,
 including speech from the business and the callback recipient. Stripe, x402,

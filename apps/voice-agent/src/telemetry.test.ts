@@ -6,6 +6,7 @@ import { allowPiiFor, setupLangfuse } from "./telemetry.js";
 const originalProvider = telemetry.tracer.getProvider();
 const call = {
   callId: "9aa068f1-8c0f-40c3-8755-8af1977db0c7",
+  clientId: "8d50d270-6998-4a14-9f62-356e5bae76de",
   fundingSource: "operator",
   kind: "connect_me",
   region: "eu",
@@ -100,7 +101,9 @@ it.each([
       expect(span).toMatchObject({
         attributes: { ...liveKitMetadata, "lk.amd.reason": amdReason },
       });
+      expect(span).not.toHaveProperty(["attributes", "langfuse.user.id"]);
       expect(attributes).toMatchObject({
+        "langfuse.user.id": call.clientId,
         "langfuse.session.id": call.callId,
         "langfuse.trace.metadata.funding_source": fundingSource ?? "unknown",
         "langfuse.trace.metadata.task_type": call.kind,
@@ -126,6 +129,30 @@ it.each([
       }
     } finally {
       await provider?.shutdown();
+    }
+  },
+);
+
+it.each([call.clientId, undefined])(
+  "exports the call and its child observations with client ID %s",
+  async (clientId) => {
+    const exporter = new InMemorySpanExporter();
+    const provider = setupLangfuse({ ...call, clientId }, exporter)!;
+    try {
+      telemetry.tracer.startActiveSpanSync(
+        () => telemetry.tracer.startSpan({ name: "voice_turn" }).end(),
+        { name: "agent_session" },
+      );
+      await provider.forceFlush();
+      const spans = exporter.getFinishedSpans();
+      const [child, root] = spans;
+      expect(child?.parentSpanContext).toEqual(root?.spanContext());
+      expect(spans.map((span) => span.attributes["langfuse.user.id"])).toEqual([
+        clientId,
+        clientId,
+      ]);
+    } finally {
+      await provider.shutdown();
     }
   },
 );
