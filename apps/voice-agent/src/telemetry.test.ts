@@ -10,6 +10,8 @@ const call = {
   fundingSource: "operator",
   kind: "connect_me",
   region: "eu",
+  destination: "+34911234567",
+  language: "es",
 } as const;
 
 const config = {
@@ -102,17 +104,25 @@ it.each([
         attributes: { ...liveKitMetadata, "lk.amd.reason": amdReason },
       });
       expect(span).not.toHaveProperty(["attributes", "langfuse.user.id"]);
+      expect(span).not.toHaveProperty([
+        "attributes",
+        "langfuse.trace.metadata.destination",
+      ]);
       expect(attributes).toMatchObject({
         "langfuse.user.id": call.clientId,
         "langfuse.session.id": call.callId,
         "langfuse.trace.metadata.funding_source": fundingSource ?? "unknown",
         "langfuse.trace.metadata.task_type": call.kind,
         "langfuse.trace.metadata.region": call.region,
+        "langfuse.trace.metadata.language": call.language,
         "gen_ai.usage.input_tokens": 15,
         "lk.function_tool.name": "check_availability",
         "lk.function_tool.is_error": true,
         "lk.amd.category": "human",
       });
+      expect(attributes["langfuse.trace.metadata.destination"]).toBe(
+        retainsContent ? call.destination : undefined,
+      );
       expect(attributes["lk.pii.room_name"]).toBeUndefined();
       expect(attributes["lk.amd.reason"]).toBe(
         retainsContent ? amdReason : undefined,
@@ -151,6 +161,12 @@ it.each([call.clientId, undefined])(
         clientId,
         clientId,
       ]);
+      for (const { attributes } of spans) {
+        expect(attributes).toMatchObject({
+          "langfuse.trace.metadata.destination": call.destination,
+          "langfuse.trace.metadata.language": call.language,
+        });
+      }
     } finally {
       await provider.shutdown();
     }

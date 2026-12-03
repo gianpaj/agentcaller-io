@@ -1,4 +1,8 @@
-import type { CallTask, fundingSources } from "@agentcaller/contracts";
+import type {
+  CallTask,
+  CreateCallInput,
+  fundingSources,
+} from "@agentcaller/contracts";
 import {
   LangfuseSpanProcessor,
   type LangfuseSpanProcessorParams,
@@ -12,7 +16,7 @@ import {
   type SpanExporter,
 } from "@opentelemetry/sdk-trace-node";
 
-type TraceCall = {
+export type TraceCall = Pick<CreateCallInput, "destination" | "language"> & {
   callId: string;
   clientId: string | undefined;
   fundingSource: (typeof fundingSources)[number] | undefined;
@@ -62,7 +66,7 @@ class CallSpanProcessor extends LangfuseSpanProcessor {
   constructor(
     options: LangfuseSpanProcessorParams,
     private readonly allowPii: boolean,
-    private readonly clientId: string | undefined,
+    private readonly call: TraceCall,
   ) {
     super(options);
   }
@@ -79,7 +83,10 @@ class CallSpanProcessor extends LangfuseSpanProcessor {
         delete attributes[key];
       }
     }
-    if (this.clientId) attributes["langfuse.user.id"] = this.clientId;
+    if (this.call.clientId) attributes["langfuse.user.id"] = this.call.clientId;
+    attributes["langfuse.trace.metadata.language"] = this.call.language;
+    if (!redact)
+      attributes["langfuse.trace.metadata.destination"] = this.call.destination;
     // LiveKit Cloud exports the original span independently.
     const langfuseSpan: ReadableSpan = Object.create(span, {
       attributes: { value: attributes },
@@ -122,7 +129,7 @@ export function setupLangfuse(call: TraceCall, exporter?: SpanExporter) {
         exporter,
       },
       allowPii,
-      call.clientId,
+      call,
     );
   } catch {
     console.warn("Could not configure Langfuse tracing");

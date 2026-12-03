@@ -63,21 +63,21 @@ export default defineAgent({
       raw?.kind === "connect_me" ? connectJobSchema : taskJobSchema
     ).parse(raw);
     const { callId, fundingSource } = metadata;
-    const provider = setupLangfuse({
-      callId,
-      clientId: metadata.clientId,
-      fundingSource,
-      kind: "kind" in metadata ? metadata.kind : metadata.input.task.type,
-      region: "region" in metadata ? metadata.region : "eu",
-    });
-    const flushTraces = provider && (() => provider.forceFlush());
-
+    const traceIdentity = { clientId: metadata.clientId, fundingSource };
     if ("kind" in metadata) {
-      await connectLiveKit(ctx, callId, metadata.attemptId, flushTraces);
+      await connectLiveKit(ctx, callId, metadata.attemptId, traceIdentity);
       return;
     }
     if (metadata.input.task.type === "connect_me")
       throw new Error("connect_me requires a durable attempt dispatch");
+    const provider = setupLangfuse({
+      callId,
+      ...traceIdentity,
+      kind: metadata.input.task.type,
+      region: metadata.region,
+      destination: metadata.input.destination,
+      language: metadata.input.language,
+    });
     const legacyEnv = z
       .object({
         LIVEKIT_URL: z.string().url(),
@@ -167,7 +167,7 @@ export default defineAgent({
         await roomIO.close().catch(() => {});
         await reportTerminal("call.completed", { reason: "call_ended" });
       } finally {
-        await flushTraces?.();
+        await provider?.forceFlush();
       }
     });
 

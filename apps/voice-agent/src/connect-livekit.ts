@@ -16,6 +16,7 @@ import {
 import { connectRequest } from "./platform.js";
 import { callInference } from "./call-inference.js";
 import { playDisclosure } from "./disclosure.js";
+import { setupLangfuse, type TraceCall } from "./telemetry.js";
 import {
   bounded,
   businessMessage,
@@ -49,7 +50,7 @@ export async function connectLiveKit(
   ctx: JobContext,
   callId: string,
   attemptId: string,
-  flushTraces?: () => Promise<void>,
+  traceIdentity: Pick<TraceCall, "clientId" | "fundingSource">,
 ) {
   const workerId = randomUUID();
   const request = (
@@ -79,6 +80,14 @@ export async function connectLiveKit(
   }
   const input = { ...claim.data.input, task: claim.data.input.task };
   const task = input.task;
+  const provider = setupLangfuse({
+    callId,
+    ...traceIdentity,
+    kind: task.type,
+    region: "eu",
+    destination: input.destination,
+    language: input.language,
+  });
   const abort = new AbortController();
   let stopped = false;
   let bridged = false;
@@ -199,7 +208,7 @@ export async function connectLiveKit(
     try {
       await cleanup();
     } finally {
-      await flushTraces?.();
+      await provider?.forceFlush();
     }
   });
   const heartbeat = setInterval(() => {

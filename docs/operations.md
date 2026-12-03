@@ -189,13 +189,14 @@ See [LiveKit agent secrets](https://docs.livekit.io/deploy/agents/secrets/) and
 Find a call by its Langfuse session ID, which matches the call ID across
 attempts. In the Users view, find calls by the owning AgentCaller client profile
 UUID. Jobs queued without a profile UUID still export traces and have no user ID.
-Traces include funding source, task type, region, timing, model
-usage, tool names and error status, and AMD outcomes. Operator-funded calls
-can also include instructions, transcripts, and tool inputs and outputs,
-including speech from the business and the callback recipient. Stripe, x402,
-and jobs with missing or unknown funding metadata export only the allowed
-diagnostic attributes. The worker omits room names and does not add destination
-numbers as trace attributes.
+Traces include the selected business `language`, funding source, task type,
+region, timing, model usage, tool names and error status, and AMD outcomes.
+Operator-funded calls with project redaction off include the business phone
+number as `destination` metadata. They can also include instructions,
+transcripts, and tool inputs and outputs, including speech from the business
+and the callback recipient. Stripe, x402, and jobs with missing or unknown
+funding metadata export only the allowed diagnostic attributes. The worker
+omits room names and never adds callback numbers as trace metadata.
 
 Delete Langfuse traces separately from the AgentCaller call. Within the
 30-day access window, use the call ID as `sessionId` to find and delete the

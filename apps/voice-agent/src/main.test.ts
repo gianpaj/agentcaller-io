@@ -206,6 +206,8 @@ it.each([
       fundingSource: "x402",
       kind: "information",
       region: "us",
+      destination: "+12025550102",
+      language,
     });
     expect(mocks.setupLangfuse.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.stt.mock.invocationCallOrder[0]!,
@@ -328,7 +330,7 @@ it.each([
   ["future_source", undefined, "invalid-id", undefined],
   ["operator", "operator", clientId, clientId],
 ] as const)(
-  "starts tracing a connect job with funding %s before the call starts",
+  "passes trace identity to a connect job with funding %s",
   async (
     dispatchFunding,
     fundingSource,
@@ -337,11 +339,6 @@ it.each([
   ) => {
     const callId = "9aa068f1-8c0f-40c3-8755-8af1977db0c7";
     const attemptId = "3319628f-06ef-46a1-b692-780b53b22b6a";
-    const forceFlush = vi
-      .fn<() => Promise<void>>()
-      .mockResolvedValue(undefined);
-    mocks.setupLangfuse.mockReturnValueOnce({ forceFlush });
-    const shutdown = vi.fn<(callback: () => Promise<void>) => void>();
     const ctx = {
       job: {
         metadata: JSON.stringify({
@@ -352,27 +349,15 @@ it.each([
           fundingSource: dispatchFunding,
         }),
       },
-      addShutdownCallback: shutdown,
     } as unknown as JobContext;
 
     await worker.entry(ctx);
 
-    expect(mocks.setupLangfuse).toHaveBeenCalledExactlyOnceWith({
-      callId,
-      clientId: expectedClientId,
-      fundingSource,
-      kind: "connect_me",
-      region: "eu",
-    });
     expect(mocks.connectLiveKit).toHaveBeenCalledExactlyOnceWith(
       ctx,
       callId,
       attemptId,
-      expect.any(Function),
+      { clientId: expectedClientId, fundingSource },
     );
-    expect(mocks.setupLangfuse).toHaveBeenCalledBefore(mocks.connectLiveKit);
-    expect(shutdown).not.toHaveBeenCalled();
-    await mocks.connectLiveKit.mock.calls[0]![3]();
-    expect(forceFlush).toHaveBeenCalledOnce();
   },
 );
