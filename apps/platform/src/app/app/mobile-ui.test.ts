@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     | null
     | ((previous: any, form: FormData) => Promise<any>),
   refresh: vi.fn(),
+  linkPrefetch: vi.fn(),
   listCallHistory: vi.fn(),
   loadCallHistory: vi.fn(),
   parseCursor: vi.fn(),
@@ -45,6 +46,15 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mocks.refresh }),
   unstable_rethrow: mocks.rethrow,
 }));
+vi.mock("next/link", async (importOriginal) => {
+  const { default: Link } = await importOriginal<typeof import("next/link")>();
+  return {
+    default: (props: React.ComponentProps<typeof Link>) => {
+      mocks.linkPrefetch(props.href, props.prefetch);
+      return createElement(Link, props);
+    },
+  };
+});
 vi.mock("./calls/new/actions", () => ({
   startCall: mocks.startCall,
   getCallNowDeadline: mocks.getCallNowDeadline,
@@ -82,6 +92,17 @@ beforeEach(() => {
 });
 
 describe("mobile call navigation", () => {
+  it("leaves tab prefetching to the explicit navigation handlers", () => {
+    renderToStaticMarkup(createElement(CallNavigation));
+
+    expect(mocks.linkPrefetch.mock.calls).toEqual([
+      ["/app", false],
+      ["/app/calls/new", false],
+      ["/app/billing", false],
+      ["/app/settings", false],
+    ]);
+  });
+
   it.each([
     ["/app", "/app"],
     ["/app/calls/new", "/app/calls/new"],
@@ -139,6 +160,10 @@ describe("recent calls presentation", () => {
     expect(markup).toContain('dateTime="2026-09-01T12:00:00.000Z"');
     expect(markup).toContain('href="/app/calls/new?redial=example-call"');
     expect(markup).not.toContain("No calls yet");
+    expect(mocks.linkPrefetch).toHaveBeenCalledWith(
+      "/app/calls/example-call",
+      undefined,
+    );
   });
 
   it("does not offer quick redial for active or refused calls", async () => {
@@ -151,6 +176,10 @@ describe("recent calls presentation", () => {
     expect(markup).toContain('href="/app/calls/active"');
     expect(markup).toContain('href="/app/calls/refused"');
     expect(markup).toContain("Progress refreshes every 4 seconds");
+    expect(mocks.linkPrefetch.mock.calls.length).toBeGreaterThan(0);
+    expect(
+      mocks.linkPrefetch.mock.calls.every(([, prefetch]) => prefetch === false),
+    ).toBe(true);
   });
 
   it("keeps the 30-row page and its cursor links", async () => {
@@ -448,6 +477,7 @@ describe("call-detail presentation", () => {
     expect(openingTag(markup, "callId")).toContain('value="detail-call"');
     expect(markup).toContain("Progress refreshes every 4 seconds");
     expect(markup).not.toContain("?redial=");
+    expect(mocks.linkPrefetch).toHaveBeenCalledExactlyOnceWith("/app", false);
   });
 
   it("offers review-before-redial for an eligible failed busy call", async () => {

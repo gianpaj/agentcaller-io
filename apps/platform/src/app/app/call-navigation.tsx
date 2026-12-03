@@ -48,10 +48,8 @@ export function CallNavigation() {
 }
 
 /**
- * Prefetches the full page once the user shows intent: a pointer resting on the
- * link for 80 ms, focus or touch. `router.prefetch` runs once per intent and
- * keeps the result for `staleTimes.static`. Toggling `prefetch={true}` on the
- * link instead did not fetch anything in Next.js 16.4.6.
+ * Prefetches the full page on hover after 80 ms, on focus, or on touch.
+ * Viewport prefetching stays off because call polling invalidates the router cache.
  */
 function NavLink({
   href,
@@ -66,6 +64,7 @@ function NavLink({
     <Link
       {...props}
       href={href}
+      prefetch={false}
       // Skip links the pointer only crosses on its way to another tab.
       onMouseEnter={() => {
         dwell.current = window.setTimeout(prefetch, 80);

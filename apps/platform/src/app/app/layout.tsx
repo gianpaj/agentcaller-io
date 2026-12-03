@@ -53,6 +53,7 @@ export default async function CallLayout({
         <div className="mx-auto flex min-h-18 w-full max-w-2xl items-center justify-between gap-4 px-5 sm:px-8">
           <Link
             href="/app"
+            prefetch={false}
             className="inline-flex min-h-12 items-center gap-2.5 text-lg font-semibold tracking-tight"
           >
             <Image

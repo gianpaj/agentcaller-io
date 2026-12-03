@@ -27,10 +27,12 @@ because the layout and the page each called `loadClientProfile()`.
   in the last 30 s needs no server call.
 - A bottom-navigation link calls `router.prefetch(href, { kind: "full" })`
   after the pointer rests on it for 80 ms, or on focus or touch, so the server
-  render starts before the click. Each call is one-shot: nothing stays
-  switched on, so Next.js does not prefetch the tab again after later
-  navigations. `staleTimes.static` is 30 s because a full prefetch is cached
-  under the static lifetime, which defaults to 5 minutes.
+  render starts before the click. `staleTimes.static` gives full prefetches a
+  30-second lifetime.
+- The bottom navigation and header logo disable viewport prefetching. Recents
+  and call detail also disable it on their content links while polling.
+  `router.refresh()` invalidates the segment cache and schedules prefetches
+  for visible links with automatic prefetching enabled.
 
 ## Alternatives considered
 

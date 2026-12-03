@@ -25,6 +25,7 @@ export default async function CallDetail({
     throw error;
   });
   const { call, attempts, legs, events, job } = detail;
+  const active = !call.endedAt;
   const blocked = redialBlock(call);
   const task = call.task as {
     type?: string;
@@ -36,6 +37,7 @@ export default async function CallDetail({
     <>
       <Link
         href="/app"
+        prefetch={active ? false : undefined}
         className="mb-5 inline-flex min-h-12 items-center gap-2 rounded-sm text-sm font-medium text-(--muted) hover:text-(--ink)"
       >
         <ArrowLeft size={18} aria-hidden="true" />
@@ -58,7 +60,7 @@ export default async function CallDetail({
           {humanize(call.state)}
         </span>
       </header>
-      <LiveProgress active={!call.endedAt} />
+      <LiveProgress active={active} />
       <div className="space-y-8">
         <section
           className="space-y-6 rounded-xl border border-(--line) bg-(--panel) p-5 sm:p-6"
