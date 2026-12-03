@@ -9,6 +9,7 @@ import {
   redialBlock,
 } from "@/lib/call-display";
 import { LiveProgress } from "./live-progress";
+import { PortalLink } from "./portal-link";
 
 export default async function HistoryPage({
   searchParams,
@@ -24,6 +25,8 @@ export default async function HistoryPage({
   );
   const visible = rows.slice(0, 30),
     last = visible.at(-1);
+  const active = visible.some((call) => !call.endedAt);
+  const prefetch = active ? false : undefined;
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -34,16 +37,17 @@ export default async function HistoryPage({
           </p>
         </div>
         {visible.length > 0 && (
-          <Link
+          <PortalLink
             href="/app/calls/new"
+            prefetch={prefetch}
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-(--signal) px-4 py-3 text-sm font-semibold text-(--void) hover:bg-(--ink)"
           >
             <Plus size={18} aria-hidden="true" />
             New call
-          </Link>
+          </PortalLink>
         )}
       </header>
-      <LiveProgress active={visible.some((call) => !call.endedAt)} />
+      <LiveProgress active={active} />
       {!visible.length ? (
         <section
           className="grid justify-items-start gap-6 rounded-xl border border-(--line) bg-(--panel) p-6 sm:p-8"
@@ -79,8 +83,9 @@ export default async function HistoryPage({
               >
                 <PhoneOutgoing size={20} aria-hidden="true" />
               </span>
-              <Link
+              <PortalLink
                 href={`/app/calls/${call.id}`}
+                prefetch={prefetch}
                 className="grid min-h-12 min-w-0 flex-1 gap-1.5 rounded-sm leading-relaxed wrap-anywhere hover:underline hover:underline-offset-4"
               >
                 <strong className="text-base font-semibold">
@@ -105,24 +110,26 @@ export default async function HistoryPage({
                 >
                   {dateLabel(call.createdAt)}
                 </time>
-              </Link>
+              </PortalLink>
               {!redialBlock(call) ? (
-                <Link
+                <PortalLink
                   href={`/app/calls/new?redial=${call.id}`}
+                  prefetch={prefetch}
                   className="inline-flex size-12 shrink-0 items-center justify-center rounded-md text-(--signal) hover:bg-(--panel)"
                   aria-label={`Redial ${call.destination}`}
                   title="Review and redial"
                 >
                   <Phone size={20} aria-hidden="true" />
-                </Link>
+                </PortalLink>
               ) : (
-                <Link
+                <PortalLink
                   href={`/app/calls/${call.id}`}
+                  prefetch={prefetch}
                   className="inline-flex size-12 shrink-0 items-center justify-center rounded-md text-(--muted) hover:bg-(--panel) hover:text-(--ink)"
                   aria-label={`View ${call.destination}`}
                 >
                   <ChevronRight size={20} aria-hidden="true" />
-                </Link>
+                </PortalLink>
               )}
             </li>
           ))}
@@ -130,21 +137,23 @@ export default async function HistoryPage({
       )}
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 text-sm">
         {cursor.success && (
-          <Link
+          <PortalLink
             href="/app"
+            prefetch={prefetch}
             className="inline-flex min-h-12 items-center underline underline-offset-4 hover:text-(--signal)"
           >
             Latest calls
-          </Link>
+          </PortalLink>
         )}
         {rows.length > 30 && last && (
-          <Link
+          <PortalLink
             href={`/app?at=${encodeURIComponent(last.createdAt.toISOString())}&before=${last.id}`}
+            prefetch={prefetch}
             className="ml-auto inline-flex min-h-12 items-center gap-2 underline underline-offset-4 hover:text-(--signal)"
           >
             Older calls
             <ChevronRight size={16} aria-hidden="true" />
-          </Link>
+          </PortalLink>
         )}
       </div>
     </>

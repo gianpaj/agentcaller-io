@@ -11,6 +11,7 @@ import {
 } from "@/lib/call-display";
 import { ApiError } from "@/lib/auth";
 import { LiveProgress } from "../../live-progress";
+import { PortalLink } from "../../portal-link";
 import { CancelButton } from "./cancel-button";
 
 export default async function CallDetail({
@@ -25,6 +26,7 @@ export default async function CallDetail({
     throw error;
   });
   const { call, attempts, legs, events, job } = detail;
+  const active = !call.endedAt;
   const blocked = redialBlock(call);
   const task = call.task as {
     type?: string;
@@ -34,13 +36,14 @@ export default async function CallDetail({
   const reason = outcomeReason(call.outcome);
   return (
     <>
-      <Link
+      <PortalLink
         href="/app"
+        prefetch={active ? false : undefined}
         className="mb-5 inline-flex min-h-12 items-center gap-2 rounded-sm text-sm font-medium text-(--muted) hover:text-(--ink)"
       >
         <ArrowLeft size={18} aria-hidden="true" />
         Recents
-      </Link>
+      </PortalLink>
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
           <h1 className="text-3xl font-semibold tracking-tight wrap-anywhere">
@@ -58,7 +61,7 @@ export default async function CallDetail({
           {humanize(call.state)}
         </span>
       </header>
-      <LiveProgress active={!call.endedAt} />
+      <LiveProgress active={active} />
       <div className="space-y-8">
         <section
           className="space-y-6 rounded-xl border border-(--line) bg-(--panel) p-5 sm:p-6"
