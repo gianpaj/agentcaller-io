@@ -3,7 +3,7 @@ import type { voice } from "@livekit/agents";
 
 type Language = CreateCallInput["language"];
 
-const disclosure = {
+export const disclosure = {
   en: "Hi, I'm an AI assistant from AgentCaller.",
   es: "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
   it: "Buongiorno, sono un assistente di intelligenza artificiale di AgentCaller.",

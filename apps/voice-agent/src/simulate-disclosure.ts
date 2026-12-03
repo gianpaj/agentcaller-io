@@ -26,10 +26,25 @@ const expectedDisclosure = {
   es: /^(hola )?soy un asistente de inteligencia artificial\b/,
   it: /^(buon ?giorno )?sono un assistente di intelligenza artificiale\b/,
 };
+type Language = (typeof languages)[number];
+
 const jobs = new WeakMap<
   JobContext,
-  { language: (typeof languages)[number]; heard: string[]; played: boolean }
+  { language: Language; heard: string[]; played: boolean }
 >();
+
+export function disclosureTranscriptFailure(
+  transcript: string,
+  language: Language,
+) {
+  const heard = transcript
+    .toLowerCase()
+    .replace(/[^a-z]+/g, " ")
+    .trim();
+  if (!heard) return "The recipient did not transcribe the worker's audio";
+  if (!expectedDisclosure[language].test(heard))
+    return "The received audio did not start with the AI introduction";
+}
 
 export default defineAgent({
   entry: async (ctx) => {
@@ -92,17 +107,11 @@ export default defineAgent({
       simulation.fail("The worker did not finish playing the AI introduction");
       return;
     }
-    const heard = job.heard
-      .join(" ")
-      .toLowerCase()
-      .replace(/[^a-z]+/g, " ")
-      .trim();
-    if (!heard)
-      simulation.fail("The recipient did not transcribe the worker's audio");
-    else if (!expectedDisclosure[job.language].test(heard))
-      simulation.fail(
-        "The received audio did not start with the AI introduction",
-      );
+    const failure = disclosureTranscriptFailure(
+      job.heard.join(" "),
+      job.language,
+    );
+    if (failure) simulation.fail(failure);
   },
 });
 
