@@ -252,7 +252,8 @@ export async function submitCall(
                 const reason = outcomeReason(c.outcome);
                 // Dial permission commits a leg before the worker can contact SIP.
                 if (
-                  (reason === "cancelled" ||
+                  (reason === "worker_lost" ||
+                    reason === "cancelled" ||
                     reason === "configuration_error") &&
                   c.endedAt &&
                   !c.hasDialIntent

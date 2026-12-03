@@ -117,8 +117,8 @@ cleanup through the later of their cleanup deadline or 15 minutes after ending,
 even when rooms are absent. Room absence does not prove an in-flight dial failed
 or resolve provider reconciliation.
 
-The website permits a fresh manual submission after cancellation or a
-configuration failure only when the call is terminal and none of its attempts
+The website permits a fresh manual submission after worker loss, cancellation,
+or configuration failure only when the call has ended and none of its attempts
 has a recorded dial leg. A recorded leg preserves the reconciliation block even
 after room cleanup. Monitor scheduler failures and its `cleanup.failedRooms`
 count; reconcile provider call records before deleting these jobs. No API

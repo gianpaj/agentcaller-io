@@ -635,6 +635,10 @@ run("connect ledger with PostgreSQL locks", () => {
       ["configuration_error", "claimed", 202],
       ["configuration_error", "dial intent", 409],
       ["configuration_error", "cleaned dial intent", 409],
+      ["worker_lost", "dispatched", 202],
+      ["worker_lost", "claimed", 202],
+      ["worker_lost", "dial intent", 409],
+      ["worker_lost", "cleaned dial intent", 409],
     ] as const)("handles %s after %s", async (reason, phase, status) => {
       const [admin] = await db
         .update(clientProfiles)
@@ -660,6 +664,8 @@ run("connect ledger with PostgreSQL locks", () => {
         }
       }
       if (reason === "cancelled") await cancelConnect(callId, clientId, db);
+      else if (reason === "worker_lost")
+        await claimConnectAttempt(callId, db, new Date(now.getTime() + 91_000));
       else expect(await fail!()).toEqual({ allowed: true });
       if (phase === "cleaned dial intent") {
         await db
