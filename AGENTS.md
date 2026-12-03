@@ -125,6 +125,27 @@ requires it.
 - Save plans and specifications under `plans` with a `YYYY-MM-DD-` filename.
   Do not create `brainstorm/spec` directories.
 
+## Debug calls with Langfuse
+
+Use the official `@langfuse/cli` for the AgentCaller EU project. On the
+configured machine, pass `~/.config/langfuse/agentcaller.env` to `--env`.
+If the file is missing, create a project Viewer key pair and keep it in a
+private env file outside the repository with mode `0600`.
+
+An AgentCaller call ID is the Langfuse session ID. Set `call_id` to the call
+you are debugging and run the observation query.
+
+```bash
+langfuse --env "$HOME/.config/langfuse/agentcaller.env" \
+  api observations list --session-id "$call_id" \
+  --fields core,basic,metadata --all --json
+```
+
+If you have a Langfuse trace ID, use `--trace-id` in place of `--session-id`.
+Add `io` to `--fields` when the investigation needs captured inputs and outputs.
+See the [Langfuse CLI docs](https://langfuse.com/docs/api-and-data-platform/features/cli.md)
+and the [tracing runbook](docs/operations.md#langfuse-tracing).
+
 ## Setup and validation
 
 Use the repository-pinned package manager:
