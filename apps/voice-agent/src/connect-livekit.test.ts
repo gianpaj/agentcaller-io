@@ -25,6 +25,7 @@ const state = vi.hoisted(() => ({
   attemptId: "00000000-0000-4000-8000-000000000002",
   clientId: "8d50d270-6998-4a14-9f62-356e5bae76de",
   setupLangfuse: vi.fn(),
+  sessionCreated: vi.fn(),
   input: {} as any,
   cancel: false,
   sipCode: 0,
@@ -93,6 +94,7 @@ vi.mock("@livekit/agents", () => {
     sequence: string[] = [];
     closeCount = 0;
     constructor(public options: { stt: Model; llm: Model; tts: Model }) {
+      state.sessionCreated();
       state.sessions.push(this);
     }
     async start(options: any) {
@@ -251,6 +253,7 @@ import { Room } from "@livekit/rtc-node";
 import { connectLiveKit } from "./connect-livekit";
 beforeEach(() => {
   state.setupLangfuse.mockReset();
+  state.sessionCreated.mockClear();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-18T10:00:00Z"));
   Object.assign(state, {
@@ -352,6 +355,7 @@ it("connects an unnamed room before dialing and joins only after callback DTMF",
     destination: state.input.destination,
     language: "es",
   });
+  expect(state.setupLangfuse).toHaveBeenCalledBefore(state.sessionCreated);
   expect(state.roomConnections).toBe(1);
   expect(state.sessions[0].options.stt.options).toMatchObject({
     model: "xai/stt-2",
