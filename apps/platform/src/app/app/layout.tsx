@@ -1,11 +1,11 @@
 import type { Viewport } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { loadClientProfile } from "@/lib/portal";
 import { signOut } from "../login/actions";
 import { CallNavigation } from "./call-navigation";
+import { PortalLink } from "./portal-link";
 
 export const viewport: Viewport = { viewportFit: "cover" };
 
@@ -51,7 +51,7 @@ export default async function CallLayout({
       </a>
       <header className="border-b border-(--line)">
         <div className="mx-auto flex min-h-18 w-full max-w-2xl items-center justify-between gap-4 px-5 sm:px-8">
-          <Link
+          <PortalLink
             href="/app"
             prefetch={false}
             className="inline-flex min-h-12 items-center gap-2.5 text-lg font-semibold tracking-tight"
@@ -66,7 +66,7 @@ export default async function CallLayout({
               unoptimized
             />
             AgentCaller
-          </Link>
+          </PortalLink>
           <form action={signOut}>
             <button
               className="inline-flex size-12 cursor-pointer items-center justify-center rounded-md text-(--muted) hover:bg-(--panel) hover:text-(--ink)"
