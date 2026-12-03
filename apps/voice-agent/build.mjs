@@ -1,8 +1,8 @@
 import { build } from "esbuild";
 // Bundle workspace TypeScript; leave native RTC and provider packages to Node.
 await build({
-  entryPoints: ["src/main.ts"],
-  outfile: "dist/main.js",
+  entryPoints: [process.argv[2] ?? "src/main.ts"],
+  outdir: "dist",
   bundle: true,
   platform: "node",
   format: "esm",
