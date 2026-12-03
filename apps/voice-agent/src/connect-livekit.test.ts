@@ -343,6 +343,7 @@ it("flushes traces after shutdown closes both sessions", async () => {
   expect(flushTraces).toHaveBeenCalledOnce();
 });
 it("connects an unnamed room before dialing and joins only after callback DTMF", async () => {
+  state.input.task.callerName = "Marta Ruiz";
   await run();
   expect(state.roomConnections).toBe(1);
   expect(state.sessions[0].options.stt.options).toMatchObject({
@@ -363,6 +364,16 @@ it("connects an unnamed room before dialing and joins only after callback DTMF",
     "reply",
     "automatic replies",
   ]);
+  expect(state.sessions[0].messages).toEqual([
+    "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
+    "Un momento, por favor. Le conecto.",
+  ]);
+  expect(state.sessions[0].agent.options.instructions).toContain(
+    "Repeat that you are an AI assistant only if asked about your identity.",
+  );
+  expect(state.sessions[0].agent.options.instructions).toContain(
+    '"callerName":"Marta Ruiz"',
+  );
   expect(state.sessions[1].sequence).toEqual([
     "Buongiorno, sono un assistente di intelligenza artificiale di AgentCaller.",
     "playout",
@@ -598,9 +609,10 @@ it("uses separate Italian business caller ID and Spanish callback", async () => 
   expect(state.sessions[1].options.tts.options).toMatchObject({
     language: "es-ES",
   });
-  expect(state.sessions[0].messages[0]).toBe(
+  expect(state.sessions[0].messages).toEqual([
     "Buongiorno, sono un assistente di intelligenza artificiale di AgentCaller.",
-  );
+    "Un momento, per favore. La metto in contatto.",
+  ]);
   expect(state.sessions[1].messages[0]).toBe(
     "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
   );
@@ -641,10 +653,10 @@ it("speaks English on the Irish leg, joins on press 1, and clears both rooms", a
       ),
     }),
   );
-  expect(business.messages[0]).toBe(
+  expect(business.messages).toEqual([
     "Hi, I'm an AI assistant from AgentCaller.",
-  );
-  expect(business.messages[1]).toContain("Please hold while I connect you");
+    "Please hold while I connect you.",
+  ]);
   expect(callback.options.tts.options.language).toBe("es-ES");
   expect(callback.messages[0]).toBe(
     "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
