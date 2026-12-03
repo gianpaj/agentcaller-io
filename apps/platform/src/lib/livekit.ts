@@ -3,7 +3,11 @@ import {
   RoomServiceClient,
   TwirpError,
 } from "livekit-server-sdk";
-import type { CreateCallInput } from "@agentcaller/contracts";
+import {
+  connectDispatchSchema,
+  taskDispatchSchema,
+  type CreateCallInput,
+} from "@agentcaller/contracts";
 import { getLiveKitEnv } from "./env";
 
 let dispatchClient: AgentDispatchClient | undefined;
@@ -22,16 +26,26 @@ export function roomNameForCall(callId: string) {
   return `call_${callId}`;
 }
 
-export async function dispatchCall(callId: string, input: CreateCallInput) {
+export async function dispatchCall(
+  callId: string,
+  input: CreateCallInput,
+  fundingSource: string,
+) {
   const env = getLiveKitEnv();
   const region = input.destinationCountry === "ES" ? "eu" : "us";
   const agentName =
     region === "eu" ? env.LIVEKIT_AGENT_EU : env.LIVEKIT_AGENT_US;
   const roomName = roomNameForCall(callId);
+  const metadata = taskDispatchSchema.parse({
+    callId,
+    input,
+    region,
+    fundingSource,
+  });
   if (!dispatchClient)
     dispatchClient = new AgentDispatchClient(...credentials());
   await dispatchClient.createDispatch(roomName, agentName, {
-    metadata: JSON.stringify({ callId, input, region }),
+    metadata: JSON.stringify(metadata),
   });
   return roomName;
 }
@@ -62,10 +76,16 @@ export async function dispatchConnectAttempt(
   room: string,
 ) {
   const { authorizeConnectFunding } = await import("./billing-authority");
-  await authorizeConnectFunding(callId);
+  const fundingSource = await authorizeConnectFunding(callId);
+  const metadata = connectDispatchSchema.parse({
+    kind: "connect_me",
+    callId,
+    attemptId,
+    fundingSource,
+  });
   if (!dispatchClient)
     dispatchClient = new AgentDispatchClient(...credentials());
   await dispatchClient.createDispatch(room, getLiveKitEnv().LIVEKIT_AGENT_EU, {
-    metadata: JSON.stringify({ kind: "connect_me", callId, attemptId }),
+    metadata: JSON.stringify(metadata),
   });
 }

@@ -13,8 +13,11 @@
   },
   "dependencies": {
     "@agentcaller/contracts": "workspace:*",
+    "@langfuse/otel": "^6.1.1",
     "@livekit/agents": "^1.9.0",
     "@livekit/rtc-node": "1.1.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.220.0",
+    "@opentelemetry/sdk-trace-node": "^2.11.0",
     "livekit-server-sdk": "2.19.1",
     "zod": "^4.6.6"
   },

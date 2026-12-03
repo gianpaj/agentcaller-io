@@ -15,10 +15,11 @@ processes speech during the call. New direct calls return no task result and
 save no transcript. If a call already has a saved transcript, read it with
 `GET /api/v1/calls/{id}/transcript`. Calls without one return `404`.
 
-`connect_me` jobs store no transcript. They store the request, the attempts, the
-leg timings and the outcome.
+`connect_me` jobs store the request, the attempts, the leg timings and the
+outcome. When tracing is enabled, Langfuse can store conversation traces from
+operator-funded `connect_me` tests until an operator deletes them.
 
-Nothing expires on a schedule. Call data stays until you delete it.
+Call data stored in AgentCaller stays until you delete it.
 
 ## Deleting a call
 
