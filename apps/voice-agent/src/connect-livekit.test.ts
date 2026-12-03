@@ -23,6 +23,9 @@ const state = vi.hoisted(() => ({
   outcome: "human",
   callId: "00000000-0000-4000-8000-000000000001",
   attemptId: "00000000-0000-4000-8000-000000000002",
+  clientId: "8d50d270-6998-4a14-9f62-356e5bae76de",
+  setupLangfuse: vi.fn(),
+  sessionCreated: vi.fn(),
   input: {} as any,
   cancel: false,
   sipCode: 0,
@@ -66,6 +69,7 @@ vi.mock("./platform.js", () => ({
     return { allowed: true };
   }),
 }));
+vi.mock("./telemetry.js", () => ({ setupLangfuse: state.setupLangfuse }));
 vi.mock("@livekit/agents", () => {
   class Model {
     constructor(public options: Record<string, unknown>) {}
@@ -90,6 +94,7 @@ vi.mock("@livekit/agents", () => {
     sequence: string[] = [];
     closeCount = 0;
     constructor(public options: { stt: Model; llm: Model; tts: Model }) {
+      state.sessionCreated();
       state.sessions.push(this);
     }
     async start(options: any) {
@@ -247,6 +252,8 @@ vi.mock("livekit-server-sdk", () => {
 import { Room } from "@livekit/rtc-node";
 import { connectLiveKit } from "./connect-livekit";
 beforeEach(() => {
+  state.setupLangfuse.mockReset();
+  state.sessionCreated.mockClear();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-18T10:00:00Z"));
   Object.assign(state, {
@@ -305,11 +312,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
-async function run(
-  seconds = 1,
-  assignedRoom = "business-test",
-  flushTraces?: () => Promise<void>,
-) {
+async function run(seconds = 1, assignedRoom = "business-test") {
   const room = new Room();
   Object.assign(room, { name: undefined });
   const shutdown = vi.fn<(callback: () => Promise<void>) => void>();
@@ -322,29 +325,38 @@ async function run(
     },
     addShutdownCallback: shutdown,
   } as unknown as JobContext;
-  const result = connectLiveKit(
-    ctx,
-    state.callId,
-    state.attemptId,
-    flushTraces,
-  );
+  const result = connectLiveKit(ctx, state.callId, state.attemptId, {
+    clientId: state.clientId,
+    fundingSource: "operator",
+  });
   await vi.advanceTimersByTimeAsync(seconds * 1000);
   await result;
   return shutdown;
 }
 it("flushes traces after shutdown closes both sessions", async () => {
-  const flushTraces = vi.fn(async () => {
+  const forceFlush = vi.fn(async () => {
     expect(state.sessions.map((session) => session.closeCount)).toEqual([2, 2]);
   });
-  const shutdown = await run(1, "business-test", flushTraces);
+  state.setupLangfuse.mockReturnValueOnce({ forceFlush });
+  const shutdown = await run();
   expect(shutdown).toHaveBeenCalledOnce();
-  expect(flushTraces).not.toHaveBeenCalled();
+  expect(forceFlush).not.toHaveBeenCalled();
   await shutdown.mock.calls[0]![0]();
-  expect(flushTraces).toHaveBeenCalledOnce();
+  expect(forceFlush).toHaveBeenCalledOnce();
 });
 it("connects an unnamed room before dialing and joins only after callback DTMF", async () => {
   state.input.task.callerName = "Marta Ruiz";
   await run();
+  expect(state.setupLangfuse).toHaveBeenCalledExactlyOnceWith({
+    callId: state.callId,
+    clientId: state.clientId,
+    fundingSource: "operator",
+    kind: "connect_me",
+    region: "eu",
+    destination: state.input.destination,
+    language: "es",
+  });
+  expect(state.setupLangfuse).toHaveBeenCalledBefore(state.sessionCreated);
   expect(state.roomConnections).toBe(1);
   expect(state.sessions[0].options.stt.options).toMatchObject({
     model: "xai/stt-2",

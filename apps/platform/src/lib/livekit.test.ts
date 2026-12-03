@@ -35,9 +35,10 @@ beforeEach(() => {
 });
 
 const callId = "9aa068f1-8c0f-40c3-8755-8af1977db0c7";
+const clientId = "8d50d270-6998-4a14-9f62-356e5bae76de";
 const attemptId = "3319628f-06ef-46a1-b692-780b53b22b6a";
 
-it("includes the call's funding source in a task dispatch", async () => {
+it("includes the call's owner and funding source in a task dispatch", async () => {
   const input: CreateCallInput = {
     destination: "+12025550122",
     destinationCountry: "US",
@@ -46,12 +47,13 @@ it("includes the call's funding source in a task dispatch", async () => {
     maxAmountUsd: 1,
     task: { type: "information", questions: ["What time do you open?"] },
   };
-  await dispatchCall(callId, input, "x402");
+  await dispatchCall({ id: callId, clientId, fundingSource: "x402" }, input);
   expect(mocks.createDispatch).toHaveBeenCalledOnce();
   const [room, agent, { metadata }] = mocks.createDispatch.mock.calls[0]!;
   expect([room, agent]).toEqual([`call_${callId}`, "agentcaller-us"]);
   expect(JSON.parse(metadata)).toEqual({
     callId,
+    clientId,
     fundingSource: "x402",
     input,
     region: "us",
@@ -59,9 +61,12 @@ it("includes the call's funding source in a task dispatch", async () => {
 });
 
 it.each(["operator", "stripe_postpaid"])(
-  "dispatches an attempt with its authorized %s funding source",
+  "dispatches an attempt with its owner and authorized %s funding source",
   async (fundingSource) => {
-    mocks.authorizeConnectFunding.mockResolvedValue(fundingSource);
+    mocks.authorizeConnectFunding.mockResolvedValue({
+      clientId,
+      fundingSource,
+    });
     await dispatchConnectAttempt(callId, attemptId, "attempt-room");
     expect(mocks.authorizeConnectFunding).toHaveBeenCalledExactlyOnceWith(
       callId,
@@ -71,6 +76,7 @@ it.each(["operator", "stripe_postpaid"])(
     expect([room, agent]).toEqual(["attempt-room", "agentcaller-eu"]);
     expect(JSON.parse(metadata)).toEqual({
       callId,
+      clientId,
       fundingSource,
       attemptId,
       kind: "connect_me",

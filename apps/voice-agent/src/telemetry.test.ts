@@ -6,9 +6,12 @@ import { allowPiiFor, setupLangfuse } from "./telemetry.js";
 const originalProvider = telemetry.tracer.getProvider();
 const call = {
   callId: "9aa068f1-8c0f-40c3-8755-8af1977db0c7",
+  clientId: "8d50d270-6998-4a14-9f62-356e5bae76de",
   fundingSource: "operator",
   kind: "connect_me",
   region: "eu",
+  destination: "+34911234567",
+  language: "es",
 } as const;
 
 const config = {
@@ -100,16 +103,26 @@ it.each([
       expect(span).toMatchObject({
         attributes: { ...liveKitMetadata, "lk.amd.reason": amdReason },
       });
+      expect(span).not.toHaveProperty(["attributes", "langfuse.user.id"]);
+      expect(span).not.toHaveProperty([
+        "attributes",
+        "langfuse.trace.metadata.destination",
+      ]);
       expect(attributes).toMatchObject({
+        "langfuse.user.id": call.clientId,
         "langfuse.session.id": call.callId,
         "langfuse.trace.metadata.funding_source": fundingSource ?? "unknown",
         "langfuse.trace.metadata.task_type": call.kind,
         "langfuse.trace.metadata.region": call.region,
+        "langfuse.trace.metadata.language": call.language,
         "gen_ai.usage.input_tokens": 15,
         "lk.function_tool.name": "check_availability",
         "lk.function_tool.is_error": true,
         "lk.amd.category": "human",
       });
+      expect(attributes["langfuse.trace.metadata.destination"]).toBe(
+        retainsContent ? call.destination : undefined,
+      );
       expect(attributes["lk.pii.room_name"]).toBeUndefined();
       expect(attributes["lk.amd.reason"]).toBe(
         retainsContent ? amdReason : undefined,
@@ -126,6 +139,36 @@ it.each([
       }
     } finally {
       await provider?.shutdown();
+    }
+  },
+);
+
+it.each([call.clientId, undefined])(
+  "exports the call and its child observations with client ID %s",
+  async (clientId) => {
+    const exporter = new InMemorySpanExporter();
+    const provider = setupLangfuse({ ...call, clientId }, exporter)!;
+    try {
+      telemetry.tracer.startActiveSpanSync(
+        () => telemetry.tracer.startSpan({ name: "voice_turn" }).end(),
+        { name: "agent_session" },
+      );
+      await provider.forceFlush();
+      const spans = exporter.getFinishedSpans();
+      const [child, root] = spans;
+      expect(child?.parentSpanContext).toEqual(root?.spanContext());
+      expect(spans.map((span) => span.attributes["langfuse.user.id"])).toEqual([
+        clientId,
+        clientId,
+      ]);
+      for (const { attributes } of spans) {
+        expect(attributes).toMatchObject({
+          "langfuse.trace.metadata.destination": call.destination,
+          "langfuse.trace.metadata.language": call.language,
+        });
+      }
+    } finally {
+      await provider.shutdown();
     }
   },
 );

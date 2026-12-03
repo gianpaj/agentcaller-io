@@ -108,7 +108,7 @@ export async function authorizeConnectFunding(
   const [call] = await db.select().from(calls).where(eq(calls.id, callId));
   if (call?.fundingSource === "operator") {
     await authorizeOperatorCall(callId);
-    return call.fundingSource;
+    return { clientId: call.clientId, fundingSource: call.fundingSource };
   }
   if (call?.fundingSource !== "stripe_postpaid")
     throw new ApiError(403, "No supported connect authorization");
@@ -137,5 +137,5 @@ export async function authorizeConnectFunding(
     )
       throw new ApiError(403, "Spending authority is unavailable");
   });
-  return call.fundingSource;
+  return { clientId: call.clientId, fundingSource: call.fundingSource };
 }

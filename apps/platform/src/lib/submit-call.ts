@@ -371,7 +371,7 @@ export async function submitCall(
       return Response.json({ data: call }, { status: 202 });
 
     try {
-      const roomName = await dispatchCall(call.id, input, call.fundingSource);
+      const roomName = await dispatchCall(call, input);
       const [dispatched] = await database()
         .update(calls)
         .set({ livekitRoom: roomName, updatedAt: new Date() })

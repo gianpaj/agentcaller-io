@@ -141,6 +141,7 @@ export const callStates = [
 export const fundingSources = ["x402", "operator", "stripe_postpaid"] as const;
 const dispatchBaseSchema = z.object({
   callId: z.uuid(),
+  clientId: z.uuid(),
   fundingSource: z.enum(fundingSources),
 });
 export const taskDispatchSchema = dispatchBaseSchema.extend({
