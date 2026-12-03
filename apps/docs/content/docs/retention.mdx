@@ -10,8 +10,10 @@ feature.
 ## What is stored
 
 For reservation, appointment, availability and information tasks, AgentCaller
-stores the request, the outcome, the lifecycle events and a transcript. Read the
-transcript with `GET /api/v1/calls/{id}/transcript`.
+stores the request, call status, end reason, and lifecycle events. AgentCaller
+processes speech during the call. New direct calls return no task result and
+save no transcript. If a call already has a saved transcript, read it with
+`GET /api/v1/calls/{id}/transcript`. Calls without one return `404`.
 
 `connect_me` jobs store the request, the attempts, the leg timings and the
 outcome. When tracing is enabled, Langfuse can store conversation traces from

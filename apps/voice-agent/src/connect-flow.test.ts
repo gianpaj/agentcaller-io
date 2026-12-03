@@ -99,12 +99,12 @@ describe("connect workflow", () => {
     expect(await runConnectFlow(input, io)).toBe("callback_declined");
     expect(io.bridge).not.toHaveBeenCalled();
   });
-  it("callback voicemail or silence cannot accept", async () => {
+  it("caps callback setup and acceptance by the handoff limit", async () => {
     vi.useFakeTimers();
     const { io } = harness();
     vi.mocked(io.acceptCallback).mockReturnValue(new Promise(() => {}));
     const result = runConnectFlow(input, io);
-    await vi.advanceTimersByTimeAsync(16000);
+    await vi.advanceTimersByTimeAsync(task.handoffSeconds * 1000);
     expect(await result).toBe("callback_timeout");
     expect(io.bridge).not.toHaveBeenCalled();
   });

@@ -74,8 +74,10 @@ attempts. They bound quoted usage, not an unverified carrier invoice.
 The business and mobile remain in separate LiveKit rooms until callback DTMF 1
 and a durable acceptance check. Both AI sessions are silenced before the mobile
 moves into the business room. The worker remains alive to supervise cleanup.
-Recording is disabled. LiveKit AMD plus conversational signals are fallible;
-Live speech accuracy and PSTN behavior remain unverified.
+The worker plays a fixed AI disclosure in each person's selected language
+before speaking to them. The callback requires press 1 after the disclosure.
+Recording is disabled. Answer detection, speech and handoff still need live
+PSTN verification.
 
 See the [connect-me deployment and controlled test procedure](docs/operations.md)
 and the [decision record](.agents/notes/implemented/telephony/2026-09-18-bounded-connect-me.md).

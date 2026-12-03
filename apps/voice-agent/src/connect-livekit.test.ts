@@ -9,7 +9,17 @@ const state = vi.hoisted(() => ({
   moves: [] as any[],
   deleted: [] as string[],
   digit: "1",
-  category: "human",
+  earlyDigit: "",
+  callbackDisclosureMs: 0,
+  callbackPromptMs: 0,
+  callbackDigitDelayMs: 0,
+  answers: [] as Array<{
+    category: string;
+    transcript?: string;
+    reason?: string;
+    delayMs?: number;
+  }>,
+  menuDigit: "3",
   outcome: "human",
   callId: "00000000-0000-4000-8000-000000000001",
   attemptId: "00000000-0000-4000-8000-000000000002",
@@ -62,10 +72,22 @@ vi.mock("@livekit/agents", () => {
   }
   class Session {
     input = { setAudioEnabled: vi.fn() };
-    output = { setAudioEnabled: vi.fn() };
+    output = {
+      setAudioEnabled: vi.fn((enabled: boolean) => {
+        this.audioEnabled = enabled;
+      }),
+      audio: {
+        waitForPlayout: async () => ({
+          playbackPosition: 2,
+          interrupted: false,
+        }),
+      },
+    };
+    audioEnabled = true;
     agent: any;
     room: any;
     messages: string[] = [];
+    sequence: string[] = [];
     closeCount = 0;
     constructor(public options: { stt: Model; llm: Model; tts: Model }) {
       state.sessions.push(this);
@@ -74,29 +96,63 @@ vi.mock("@livekit/agents", () => {
       this.agent = options.agent;
       this.room = options.room;
       expect(options.record).toBe(false);
+      expect(options.outputOptions.transcriptionEnabled).toBe(false);
     }
     async interrupt() {}
     async close() {
       this.closeCount++;
     }
-    updateOptions() {}
-    generateReply = vi.fn(() => {
-      this.agent.tools.classify.execute({ outcome: state.outcome });
+    updateOptions = vi.fn(() => this.sequence.push("automatic replies"));
+    clearUserTurn() {}
+    generateReply = vi.fn((options) => {
+      this.sequence.push(options.userInput ? "menu" : "reply");
+      if (options.userInput) {
+        expect(this.audioEnabled).toBe(false);
+        if (state.menuDigit)
+          this.agent.tools.press_digit.execute({ digit: state.menuDigit });
+      } else {
+        expect(this.audioEnabled).toBe(true);
+        this.agent.tools.classify.execute({ outcome: state.outcome });
+      }
+      return { waitForPlayout: async () => {} };
     });
-    say(message: string) {
+    say(message: string, options: { allowInterruptions: boolean }) {
+      expect(options.allowInterruptions).toBe(false);
       this.messages.push(message);
-      if (this.room.name === "callback-test")
-        queueMicrotask(() => {
+      this.sequence.push(message);
+      let playoutMs = 0;
+      if (this.room.name === "callback-test") {
+        const isDisclosure = this.messages.length === 1;
+        const digit = isDisclosure ? state.earlyDigit : state.digit;
+        playoutMs = isDisclosure
+          ? state.callbackDisclosureMs
+          : state.callbackPromptMs;
+        const emitDigits = () => {
           // A different participant cannot accept, even when it sends the right digit.
           this.room.emit("dtmfReceived", 1, "1", {
             identity: "business_intruder",
           });
-          if (state.digit)
-            this.room.emit("dtmfReceived", Number(state.digit), state.digit, {
+          if (digit)
+            this.room.emit("dtmfReceived", Number(digit), digit, {
               identity: `callback_${state.attemptId}`,
             });
-        });
-      return { waitForPlayout: async () => {} };
+        };
+        if (!isDisclosure && state.callbackDigitDelayMs) {
+          setTimeout(emitDigits, state.callbackDigitDelayMs);
+        } else {
+          queueMicrotask(emitDigits);
+        }
+      }
+      return {
+        interrupted: false,
+        exception: () => undefined,
+        waitForPlayout: async () => {
+          if (playoutMs) {
+            await new Promise((resolve) => setTimeout(resolve, playoutMs));
+          }
+          this.sequence.push("playout");
+        },
+      };
     }
   }
   return {
@@ -110,7 +166,11 @@ vi.mock("@livekit/agents", () => {
       },
       AMD: class {
         async execute() {
-          return { category: state.category };
+          const answer = state.answers.shift() ?? { category: "human" };
+          if (answer.delayMs) {
+            await new Promise((resolve) => setTimeout(resolve, answer.delayMs));
+          }
+          return answer;
         }
         async aclose() {}
       },
@@ -197,7 +257,12 @@ beforeEach(() => {
     moves: [],
     deleted: [],
     digit: "1",
-    category: "human",
+    earlyDigit: "",
+    callbackDisclosureMs: 0,
+    callbackPromptMs: 0,
+    callbackDigitDelayMs: 0,
+    answers: [],
+    menuDigit: "3",
     outcome: "human",
     cancel: false,
     sipCode: 0,
@@ -292,6 +357,18 @@ it("connects an unnamed room before dialing and joins only after callback DTMF",
     "es-ES",
     "it",
   ]);
+  expect(state.sessions[0].sequence.slice(0, 4)).toEqual([
+    "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
+    "playout",
+    "reply",
+    "automatic replies",
+  ]);
+  expect(state.sessions[1].sequence).toEqual([
+    "Buongiorno, sono un assistente di intelligenza artificiale di AgentCaller.",
+    "playout",
+    expect.stringContaining("Prema 1"),
+    "playout",
+  ]);
   expect(state.dials.map((d) => d[2])).toEqual([
     "business-test",
     "callback-test",
@@ -367,6 +444,31 @@ it("does not accept callback voicemail or DTMF from another participant", async 
     "callback_timeout",
   );
 });
+it("ignores callback press 1 before the disclosure finishes", async () => {
+  state.earlyDigit = "1";
+  state.digit = "";
+  await run(16);
+  expect(state.moves).toHaveLength(0);
+  expect(state.commands.at(-1)).toMatchObject({
+    action: "finish",
+    reason: "callback_timeout",
+  });
+});
+
+it("gives the callback its full response window after the spoken prompt", async () => {
+  state.input.task.acceptanceSeconds = 5;
+  state.callbackDisclosureMs = 4000;
+  state.callbackPromptMs = 2000;
+  state.callbackDigitDelayMs = 6000;
+
+  await run(11);
+
+  expect(state.moves).toHaveLength(1);
+  expect(state.commands.at(-1)).toMatchObject({
+    action: "finish",
+    reason: "connected",
+  });
+});
 it("rejects callback digit 2 without joining", async () => {
   state.digit = "2";
   await run();
@@ -380,15 +482,104 @@ it("cancellation wins over acceptance", async () => {
   await run();
   expect(state.moves).toHaveLength(0);
 });
-it.each(["machine-vm", "uncertain", "machine-ivr"])(
+
+it("waits silently through answer-detection timeouts after a menu digit", async () => {
+  state.input.task.maxIvrDigits = 1;
+  state.answers = [
+    {
+      category: "machine-ivr",
+      transcript: "Pulse 3 para hablar con recepción.",
+    },
+    { category: "uncertain", reason: "no_speech_timeout", delayMs: 10000 },
+    { category: "uncertain", reason: "detection_timeout", delayMs: 20000 },
+    { category: "human" },
+  ];
+
+  await run(31);
+
+  expect(state.sessions[0].sequence.slice(0, 4)).toEqual([
+    "menu",
+    "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
+    "playout",
+    "reply",
+  ]);
+  expect(
+    state.rooms[0].localParticipant.publishDtmf,
+  ).toHaveBeenCalledExactlyOnceWith(3, "3");
+  expect(state.commands.at(-1)).toMatchObject({
+    action: "finish",
+    reason: "connected",
+  });
+});
+it.each(["machine-vm", "machine-unavailable", "uncertain", "machine-ivr"])(
   "stops %s before calling back",
   async (category) => {
-    state.category = category;
+    state.answers = [{ category }];
     await run();
     expect(state.dials).toHaveLength(1);
     expect(state.moves).toHaveLength(0);
+    expect(state.sessions[0].sequence).toEqual([]);
   },
 );
+
+it.each([
+  { category: "human", reason: "connected" },
+  { category: "machine-vm", reason: "voicemail" },
+  { category: "machine-ivr", reason: "ivr_unresolved" },
+])(
+  "navigates a menu silently and handles $category within the digit limit",
+  async ({ category, reason }) => {
+    state.input.task.maxIvrDigits = 1;
+    state.input.task.callbackLanguage = "en";
+    state.answers = [
+      {
+        category: "machine-ivr",
+        transcript: "Pulse 3 para hablar con recepción.",
+      },
+      { category, transcript: "Pulse 9 para hablar con recepción." },
+    ];
+    await run();
+    const business = state.rooms.find((room) => room.name === "business-test");
+    expect(
+      business.localParticipant.publishDtmf,
+    ).toHaveBeenCalledExactlyOnceWith(3, "3");
+    expect(state.commands.at(-1)).toMatchObject({ action: "finish", reason });
+    if (category === "human") {
+      expect(state.sessions[0].sequence.slice(0, 5)).toEqual([
+        "menu",
+        "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
+        "playout",
+        "reply",
+        "automatic replies",
+      ]);
+      expect(state.sessions[1].sequence).toEqual([
+        "Hi, I'm an AI assistant from AgentCaller.",
+        "playout",
+        expect.stringContaining("Press 1"),
+        "playout",
+      ]);
+    } else {
+      expect(state.sessions[0].sequence).toEqual(["menu"]);
+      expect(state.dials).toHaveLength(1);
+    }
+  },
+);
+
+it("stops a menu with no clear digit to reach a person", async () => {
+  state.input.task.maxIvrDigits = 2;
+  state.answers = [
+    { category: "machine-ivr", transcript: "Pulse 3 para oír el horario." },
+  ];
+  state.menuDigit = "";
+  await run();
+  const business = state.rooms.find((room) => room.name === "business-test");
+  expect(business.localParticipant.publishDtmf).not.toHaveBeenCalled();
+  expect(state.sessions[0].messages).toEqual([]);
+  expect(state.commands.at(-1)).toMatchObject({
+    action: "finish",
+    reason: "ivr_unresolved",
+  });
+});
 it("uses separate Italian business caller ID and Spanish callback", async () => {
   state.input = {
     ...state.input,
@@ -407,6 +598,12 @@ it("uses separate Italian business caller ID and Spanish callback", async () => 
   expect(state.sessions[1].options.tts.options).toMatchObject({
     language: "es-ES",
   });
+  expect(state.sessions[0].messages[0]).toBe(
+    "Buongiorno, sono un assistente di intelligenza artificiale di AgentCaller.",
+  );
+  expect(state.sessions[1].messages[0]).toBe(
+    "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
+  );
 });
 
 function useIrishBusiness() {
@@ -440,13 +637,19 @@ it("speaks English on the Irish leg, joins on press 1, and clears both rooms", a
   expect(business.generateReply).toHaveBeenCalledWith(
     expect.objectContaining({
       instructions: expect.stringContaining(
-        "In English, introduce yourself as an automated assistant for the caller named in the purpose data",
+        "In English, identify the caller if named in the purpose data",
       ),
     }),
   );
-  expect(business.messages[0]).toContain("Please hold while I connect you");
+  expect(business.messages[0]).toBe(
+    "Hi, I'm an AI assistant from AgentCaller.",
+  );
+  expect(business.messages[1]).toContain("Please hold while I connect you");
   expect(callback.options.tts.options.language).toBe("es-ES");
-  expect(callback.messages[0]).toContain("Pulse 1");
+  expect(callback.messages[0]).toBe(
+    "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
+  );
+  expect(callback.messages[1]).toContain("Pulse 1");
   expect(state.moves).toEqual([
     ["callback-test", `callback_${state.attemptId}`, "business-test"],
   ]);

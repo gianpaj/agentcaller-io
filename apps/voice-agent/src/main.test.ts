@@ -1,4 +1,6 @@
 import { inference, type JobContext } from "@livekit/agents";
+import { RoomEvent } from "@livekit/rtc-node";
+import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import worker from "./main.js";
 import { reportEvent } from "./platform.js";
@@ -7,32 +9,64 @@ const mocks = vi.hoisted(() => ({
   connectLiveKit: vi.fn(),
   setupLangfuse: vi.fn(),
   stt: vi.fn(class {}),
+  start: vi.fn(),
+  say: vi.fn(),
+  generateReply: vi.fn(() => ({ waitForPlayout: async () => {} })),
+  updateOptions: vi.fn(),
+  clearUserTurn: vi.fn(),
+  logger: { level: "debug" },
+  deleteRoom: vi.fn(async () => {}),
+  audioPlayout: vi.fn(),
+  sessionOptions: vi.fn(),
+  roomOptions: vi.fn(),
+  startIO: vi.fn(),
+  closeIO: vi.fn(async () => {}),
 }));
 
 vi.mock("@livekit/agents", () => ({
   defineAgent: (agent: unknown) => agent,
+  log: () => mocks.logger,
   inference: {
     STT: mocks.stt,
     LLM: vi.fn(class {}),
     TTS: vi.fn(class {}),
   },
   voice: {
-    Agent: class {},
+    Agent: class {
+      constructor(public options: unknown) {}
+    },
     AgentSession: class {
-      history = { items: [] };
-      async start() {}
-      async generateReply() {}
+      constructor(options: unknown) {
+        mocks.sessionOptions(options);
+      }
+      output = { audio: { waitForPlayout: mocks.audioPlayout } };
+      start = mocks.start;
+      say = mocks.say;
+      generateReply = mocks.generateReply;
+      clearUserTurn = mocks.clearUserTurn;
+      updateOptions = mocks.updateOptions;
+    },
+    RoomIO: class {
+      constructor(options: unknown) {
+        mocks.roomOptions(options);
+      }
+      start = mocks.startIO;
+      close = mocks.closeIO;
     },
   },
 }));
 
 vi.mock("livekit-server-sdk", () => ({
+  SipCallError: class extends Error {},
   SipClient: class {
     async createSipParticipant() {}
   },
   RoomServiceClient: class {
-    async deleteRoom() {}
+    deleteRoom = mocks.deleteRoom;
   },
+}));
+vi.mock("@livekit/rtc-node", () => ({
+  RoomEvent: { ParticipantDisconnected: "participantDisconnected" },
 }));
 
 vi.mock("./connect-livekit.js", () => ({
@@ -41,6 +75,7 @@ vi.mock("./connect-livekit.js", () => ({
 vi.mock("./platform.js", () => ({
   reportEvent: vi.fn().mockResolvedValue(true),
 }));
+
 vi.mock("./telemetry.js", () => ({ setupLangfuse: mocks.setupLangfuse }));
 
 afterEach(() => {
@@ -48,53 +83,120 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+function directCall(
+  language: string,
+  voiceId?: string,
+  fundingSource?: "x402",
+) {
+  for (const [key, value] of Object.entries({
+    LIVEKIT_URL: "wss://offline.invalid",
+    LIVEKIT_API_KEY: "test",
+    LIVEKIT_API_SECRET: "test",
+    LIVEKIT_SIP_TRUNK_EU: "test-eu",
+    LIVEKIT_SIP_TRUNK_US: "test-us",
+    LIVEKIT_CALLER_ID_EU: "+34911000000",
+    LIVEKIT_CALLER_ID_US: "+12025550101",
+  })) {
+    vi.stubEnv(key, value);
+  }
+  return {
+    job: {
+      metadata: JSON.stringify({
+        callId: "00000000-0000-4000-8000-000000000001",
+        fundingSource,
+        region: "us",
+        input: {
+          destination: "+12025550102",
+          destinationCountry: "US",
+          language,
+          voiceId,
+          maxDurationSeconds: 120,
+          maxAmountUsd: 1,
+          task: { type: "information", questions: ["What are your hours?"] },
+        },
+      }),
+    },
+    room: Object.assign(new EventEmitter(), { name: "test-room" }),
+    connect: async () => {},
+    addShutdownCallback: vi.fn(),
+  } satisfies Pick<JobContext, "addShutdownCallback"> & Record<string, unknown>;
+}
+
 it.each([
-  { language: "en", locale: "en", voiceId: undefined, voice: "ara" },
-  { language: "es", locale: "es-ES", voiceId: "eve", voice: "eve" },
+  {
+    language: "en",
+    locale: "en",
+    voiceId: undefined,
+    voice: "ara",
+    disclosure: "Hi, I'm an AI assistant from AgentCaller.",
+  },
+  {
+    language: "es",
+    locale: "es-ES",
+    voiceId: "eve",
+    voice: "eve",
+    disclosure:
+      "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
+  },
 ])(
-  "configures $language inference for a US information call",
-  async ({ language, locale, voiceId, voice }) => {
+  "plays the $language disclosure before an information call can reply",
+  async ({ language, locale, voiceId, voice, disclosure }) => {
+    const callId = "00000000-0000-4000-8000-000000000001";
     const forceFlush = vi
       .fn<() => Promise<void>>()
       .mockResolvedValue(undefined);
     mocks.setupLangfuse.mockReturnValueOnce({ forceFlush });
-    const shutdown = vi.fn<(callback: () => Promise<void>) => void>();
-    const callId = "00000000-0000-4000-8000-000000000001";
-    for (const [key, value] of Object.entries({
-      LIVEKIT_URL: "wss://offline.invalid",
-      LIVEKIT_API_KEY: "test",
-      LIVEKIT_API_SECRET: "test",
-      LIVEKIT_SIP_TRUNK_EU: "test-eu",
-      LIVEKIT_SIP_TRUNK_US: "test-us",
-      LIVEKIT_CALLER_ID_EU: "+34911000000",
-      LIVEKIT_CALLER_ID_US: "+12025550101",
-    })) {
-      vi.stubEnv(key, value);
-    }
-    const ctx = {
-      job: {
-        metadata: JSON.stringify({
-          callId,
-          fundingSource: "x402",
-          region: "us",
-          input: {
-            destination: "+12025550102",
-            destinationCountry: "US",
-            language,
-            voiceId,
-            maxDurationSeconds: 120,
-            maxAmountUsd: 1,
-            task: { type: "information", questions: ["What are your hours?"] },
-          },
+    const ctx = directCall(language, voiceId, "x402");
+    let finishPlayout!: () => void;
+    const playout = new Promise<void>((resolve) => {
+      finishPlayout = resolve;
+    });
+    mocks.say.mockReturnValue({
+      interrupted: false,
+      exception: () => undefined,
+      waitForPlayout: () => playout,
+    });
+    mocks.audioPlayout.mockResolvedValue({
+      playbackPosition: 2,
+      interrupted: false,
+    });
+    const entry = worker.entry(ctx as unknown as JobContext);
+    await vi.waitFor(() => {
+      expect(mocks.say).toHaveBeenCalledExactlyOnceWith(disclosure, {
+        allowInterruptions: false,
+        addToChatCtx: false,
+      });
+    });
+
+    expect(mocks.logger.level).toBe("silent");
+    expect(mocks.sessionOptions).toHaveBeenCalledWith(
+      expect.objectContaining({ turnDetection: "manual" }),
+    );
+    expect(mocks.start).toHaveBeenCalledExactlyOnceWith({
+      agent: expect.objectContaining({
+        options: expect.objectContaining({
+          instructions: expect.not.stringMatching(/consent|record/i),
         }),
-      },
-      room: { name: "test-room" },
-      connect: async () => {},
-      addShutdownCallback: shutdown,
-    } as unknown as JobContext;
+      }),
+      record: false,
+    });
+    expect(mocks.roomOptions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inputOptions: expect.objectContaining({ textEnabled: false }),
+        outputOptions: { transcriptionEnabled: false },
+      }),
+    );
+    expect(mocks.startIO).toHaveBeenCalledOnce();
+    expect(mocks.updateOptions).not.toHaveBeenCalled();
+    expect(mocks.generateReply).not.toHaveBeenCalled();
 
-    await worker.entry(ctx);
+    finishPlayout();
+    await entry;
 
+    expect(mocks.generateReply).toHaveBeenCalledOnce();
+    expect(mocks.updateOptions).toHaveBeenCalledExactlyOnceWith({
+      turnDetection: "stt",
+    });
     expect(mocks.setupLangfuse).toHaveBeenCalledExactlyOnceWith({
       callId,
       fundingSource: "x402",
@@ -121,25 +223,99 @@ it.each([
       language: locale,
       voice,
     });
-
-    expect(shutdown).toHaveBeenCalledOnce();
+    expect(ctx.addShutdownCallback).toHaveBeenCalledOnce();
     let finishReport!: (accepted: boolean) => void;
     vi.mocked(reportEvent).mockReturnValueOnce(
       new Promise((resolve) => {
         finishReport = resolve;
       }),
     );
-    const completeShutdown = shutdown.mock.calls[0]![0]();
+    const completeShutdown = ctx.addShutdownCallback.mock.calls[0]![0]();
     await vi.waitFor(() =>
-      expect(reportEvent).toHaveBeenLastCalledWith(
-        callId,
-        expect.objectContaining({ type: "call.completed" }),
-      ),
+      expect(reportEvent).toHaveBeenLastCalledWith(callId, {
+        type: "call.completed",
+        answered: true,
+        durationSeconds: expect.any(Number),
+        outcome: { reason: "call_ended" },
+      }),
     );
+    expect(mocks.closeIO).toHaveBeenCalledOnce();
     expect(forceFlush).not.toHaveBeenCalled();
     finishReport(true);
     await completeShutdown;
     expect(forceFlush).toHaveBeenCalledOnce();
+  },
+);
+
+it("reports a recipient hangup during disclosure as a completed call", async () => {
+  const ctx = directCall("en");
+  mocks.say.mockReturnValue({
+    interrupted: true,
+    exception: () => undefined,
+    waitForPlayout: async () => {
+      ctx.room.emit(RoomEvent.ParticipantDisconnected, {
+        identity: "business_00000000-0000-4000-8000-000000000001",
+      });
+    },
+  });
+  mocks.audioPlayout.mockResolvedValue(undefined);
+
+  await worker.entry(ctx as unknown as JobContext);
+  await ctx.addShutdownCallback.mock.calls[0][0]();
+
+  expect(mocks.generateReply).not.toHaveBeenCalled();
+  expect(reportEvent).toHaveBeenLastCalledWith(
+    "00000000-0000-4000-8000-000000000001",
+    {
+      type: "call.completed",
+      answered: true,
+      durationSeconds: expect.any(Number),
+      outcome: { reason: "call_ended" },
+    },
+  );
+  expect(
+    vi.mocked(reportEvent).mock.calls.map(([, event]) => event.type),
+  ).toEqual(["call.dialing", "call.in_progress", "call.completed"]);
+});
+
+it.each([
+  { playbackPosition: 0, interrupted: false },
+  { playbackPosition: 1, interrupted: true },
+])(
+  "ends the direct call when disclosure playout fails (%j)",
+  async (playout) => {
+    const ctx = directCall("en");
+    mocks.say.mockReturnValue({
+      interrupted: false,
+      exception: () => undefined,
+      waitForPlayout: async () => {},
+    });
+    mocks.audioPlayout.mockResolvedValue(playout);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await expect(worker.entry(ctx as unknown as JobContext)).rejects.toThrow(
+        "Voice session failed",
+      );
+      expect(mocks.generateReply).not.toHaveBeenCalled();
+      expect(mocks.updateOptions).not.toHaveBeenCalled();
+      expect(mocks.deleteRoom).toHaveBeenCalledWith("test-room");
+      expect(error).toHaveBeenCalledWith("Voice session failed", {
+        callId: "00000000-0000-4000-8000-000000000001",
+        stage: "disclosure",
+        reason: "agent_session_failed",
+      });
+      expect(reportEvent).toHaveBeenLastCalledWith(
+        "00000000-0000-4000-8000-000000000001",
+        {
+          type: "call.failed",
+          answered: true,
+          durationSeconds: expect.any(Number),
+          outcome: { reason: "agent_session_failed" },
+        },
+      );
+    } finally {
+      error.mockRestore();
+    }
   },
 );
 
