@@ -9,9 +9,9 @@ as a cancellation during an uncertain SIP operation.
 ## Decision
 
 `apps/platform/src/lib/submit-call.ts` permits a fresh manual submission after
-cancellation or a configuration failure only when the original call is terminal
-and none of its attempts has a `call_legs` row. All other uncertain outcomes
-retain their existing block.
+cancellation, configuration failure, or worker loss only when the original call
+is terminal and none of its attempts has a `call_legs` row. A `dial_unknown`
+outcome requires provider reconciliation.
 
 The platform commits a leg before granting dial permission. Cancellation makes
 the call terminal under the same call-row lock used by dial authorization, so a
