@@ -3,6 +3,7 @@ import { connectMeTaskSchema } from "@agentcaller/contracts";
 import {
   runConnectFlow,
   sipFailure,
+  businessMessage,
   callbackMessage,
   CallStopped,
   type ConnectIO,
@@ -169,5 +170,14 @@ describe("connect workflow", () => {
     expect(callbackMessage.es).toContain("Pulse 1");
     expect(callbackMessage.it).toContain("Prema 1");
     expect(callbackMessage.en).toContain("Press 1");
+  });
+  it("includes the caller's name in the hold message when supplied", () => {
+    expect(businessMessage("en", "Marta Ruiz")).toBe(
+      "Please hold while I connect you with Marta Ruiz.",
+    );
+    expect(businessMessage("it", "Marta Ruiz")).toBe(
+      "Un momento, per favore. La metto in contatto con Marta Ruiz.",
+    );
+    expect(businessMessage("es")).toBe("Un momento, por favor. Le conecto.");
   });
 });

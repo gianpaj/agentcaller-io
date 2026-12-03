@@ -366,7 +366,7 @@ it("connects an unnamed room before dialing and joins only after callback DTMF",
   ]);
   expect(state.sessions[0].messages).toEqual([
     "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
-    "Un momento, por favor. Le conecto.",
+    "Un momento, por favor. Le conecto con Marta Ruiz.",
   ]);
   expect(state.sessions[0].agent.options.instructions).toContain(
     "Repeat that you are an AI assistant only if asked about your identity.",

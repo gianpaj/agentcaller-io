@@ -126,11 +126,25 @@ export function sipFailure(code?: number): Reason {
   // A transport timeout has no definitive SIP response and cannot authorize a retry.
   return code ? "configuration_error" : "dial_unknown";
 }
-export const businessMessage = {
-  es: "Un momento, por favor. Le conecto.",
-  it: "Un momento, per favore. La metto in contatto.",
-  en: "Please hold while I connect you.",
-};
+export function businessMessage(
+  language: CreateCallInput["language"],
+  callerName?: string,
+) {
+  switch (language) {
+    case "en":
+      return callerName
+        ? `Please hold while I connect you with ${callerName}.`
+        : "Please hold while I connect you.";
+    case "es":
+      return callerName
+        ? `Un momento, por favor. Le conecto con ${callerName}.`
+        : "Un momento, por favor. Le conecto.";
+    case "it":
+      return callerName
+        ? `Un momento, per favore. La metto in contatto con ${callerName}.`
+        : "Un momento, per favore. La metto in contatto.";
+  }
+}
 export const callbackMessage = {
   es: "El negocio está en línea. Pulse 1 para aceptar la llamada, o 2 para rechazarla.",
   it: "L’attività è in linea. Prema 1 per accettare la chiamata, oppure 2 per rifiutarla.",

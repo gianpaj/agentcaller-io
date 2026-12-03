@@ -462,7 +462,7 @@ export async function connectLiveKit(
         await businessSession.interrupt({ force: true });
         businessSession.updateOptions({ turnDetection: "manual" });
         await businessSession
-          .say(businessMessage[input.language], {
+          .say(businessMessage(input.language, task.callerName), {
             allowInterruptions: false,
           })
           .waitForPlayout();
