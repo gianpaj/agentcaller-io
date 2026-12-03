@@ -88,6 +88,8 @@ owns payment attempts and recovery; no application payment-retry engine is neede
 - [ ] Compare both legs' connected/end observations and costs with provider
       records, including billable business answers without a successful handoff.
       Test each enabled business and callback language independently.
+- [ ] Verify that the assistant discloses its AI identity when the business
+      passes the call to a different person.
 - [ ] Before enabling Ireland, verify Telnyx routing and the authorized caller
       ID for `+353`, review recipient consent and disclosure, and approve the
       Irish rate card. Run the scheduled English-business and Spanish-mobile
