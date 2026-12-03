@@ -107,7 +107,9 @@ local mocks and a successful conversation do not establish carrier safety.
 - [ ] Implement and test deterministic, retryable connect_me deletion/expiry
       after provider cleanup and financial reconciliation. Its deletion endpoint
       currently rejects requests. Identify which financial facts must survive.
-      Include Langfuse traces for operator-funded calls in the deletion workflow.
+- [ ] Include Langfuse traces from every funding source in call and client profile
+      deletion. Remove traces for the call ID or the client profile UUID as
+      appropriate.
 - [ ] Decide how the landing-page waitlist handles personal data: a retention
       period for the `waitlist` table, including unconfirmed rows, and a
       privacy notice on the form. Signups confirm their address by email;
