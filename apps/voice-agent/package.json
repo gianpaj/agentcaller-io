@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx src/main.ts dev",
     "build": "tsc && node build.mjs",
+    "build:disclosure-simulation": "node build.mjs src/simulate-disclosure.ts",
     "start": "node dist/main.js start",
     "typecheck": "tsc",
     "test": "vitest run"

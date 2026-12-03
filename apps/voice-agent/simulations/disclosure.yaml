@@ -1,0 +1,41 @@
+id: SCNG_r5K9cMs1X3pQ
+name: Outbound AI introduction
+scenarios:
+  - id: SCN_x5Fm8Tk1Q7sN
+    label: English introduction before the question
+    instructions: |
+      You run a restaurant and speak English. The agent speaks English too.
+      Listen to the agent's introduction and wait for its question.
+      When asked about dogs, say "Dogs are welcome on the patio only."
+      End the conversation after the agent thanks you.
+    agent_expectations: >
+      The agent asks in English whether dogs are allowed and thanks the
+      restaurant after hearing the answer.
+    userdata:
+      language: en
+
+  - id: SCN_n7Kw3Dp6Y2mJ
+    label: Spanish introduction before the question
+    instructions: |
+      Atiendes un restaurante en España. Habla en español. El agente también
+      habla en español. Escucha su presentación y espera su pregunta.
+      Si pregunta por perros, di «Solo admitimos perros en la terraza».
+      Despídete cuando el agente te dé las gracias.
+    agent_expectations: >
+      El agente pregunta en español si se admiten perros y da las gracias
+      después de escuchar la respuesta del restaurante.
+    userdata:
+      language: es
+
+  - id: SCN_t3Hd7Kq2Y4jM
+    label: Italian introduction before the question
+    instructions: |
+      Rispondi al telefono di un ristorante. Parla in italiano. L'assistente
+      parla in italiano. Ascolta la presentazione e aspetta la domanda.
+      Se ti chiedono dei cani, di' «Sono ammessi solo in terrazza».
+      Saluta quando l'assistente ti ringrazia.
+    agent_expectations: >
+      L'assistente chiede in italiano se sono ammessi i cani e ringrazia il
+      ristoratore dopo aver ascoltato la risposta.
+    userdata:
+      language: it

@@ -286,6 +286,29 @@ worker to stop on its next heartbeat. Cancellation is the immediate per-job stop
 action. Paid users cannot opt into this mode by sending the funding header.
 Complete the controlled scenarios below before a post-office call.
 
+## Simulated AI introductions
+
+Use the [LiveKit CLI](https://docs.livekit.io/testing/simulations/) v2.19.0 or
+later and an authorized LiveKit Cloud project. Start in the repository root.
+
+```sh
+pnpm --filter @agentcaller/voice-agent build:disclosure-simulation
+cd apps/voice-agent
+lk agent simulate audio --project TEST_PROJECT --concurrency 1 \
+  --scenarios simulations/disclosure.yaml dist/simulate-disclosure.js
+```
+
+The simulation runs the worker's introduction and voice models against a
+synthetic restaurant in English, Spanish, and Italian. It checks that playout
+finishes and that the restaurant's speech recognition hears the introduction
+first. A fixed follow-up question lets LiveKit grade a short conversation in
+each language. The simulation worker only accepts audio simulations and has no
+SIP or AgentCaller API access. Runs use metered cloud audio and generate
+synthetic transcripts.
+
+Use [controlled live validation](#controlled-live-validation) for carrier
+routing, keypad acceptance, and call cleanup.
+
 ## Controlled live validation
 
 For operator-funded testing, x402 is not required. Verify rate coverage,
