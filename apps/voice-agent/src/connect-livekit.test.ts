@@ -369,7 +369,7 @@ it("connects an unnamed room before dialing and joins only after callback DTMF",
     "Un momento, por favor. Le conecto con Marta Ruiz.",
   ]);
   expect(state.sessions[0].agent.options.instructions).toContain(
-    "Repeat that you are an AI assistant only if asked about your identity.",
+    "Repeat that you are an AI assistant only if someone asks about your identity or a different person comes on the line.",
   );
   expect(state.sessions[0].agent.options.instructions).toContain(
     '"callerName":"Marta Ruiz"',
