@@ -231,6 +231,11 @@ only speech after opt-in, can seek, and becomes unavailable on withdrawal,
 deletion, expiry, or access from a different owner. Already issued R2 links
 can work for up to five minutes or until the file is deleted.
 
+If LiveKit cannot confirm whether a recorder started and AgentCaller cannot
+confirm it stopped, the platform closes the call room. The answer can be
+`unreachable` even though the recipient picked up. Check the platform log
+for `Question recording start unconfirmed` using the call ID.
+
 Find the Langfuse session using the call ID. The `recording_page` field opens
 AgentCaller. The call page shows audio after the upload and checks the signed-in
 owner before issuing a playback URL. Question-call traces include diagnostic
