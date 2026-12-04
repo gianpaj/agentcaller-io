@@ -105,6 +105,7 @@ export function operatorQuestion(
       });
       try {
         const response = await amd.execute();
+        if (response.reason === "participant_missing") return undefined;
         return !response.isMachine;
       } finally {
         await amd.aclose();

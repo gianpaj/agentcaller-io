@@ -249,9 +249,11 @@ export default defineAgent({
 
     let stage = "dial";
     try {
-      let canAskQuestion: Promise<boolean> | undefined;
+      let canAskQuestion: Promise<boolean | undefined> | undefined;
       if (question) {
         stage = "session_start";
+        // AMD uses this room to wait for the SIP leg to become active.
+        session._roomIO = roomIO;
         roomIO.start();
         await session.start({ agent, record: false });
         canAskQuestion = question.canAskQuestion(session).catch(() => {
@@ -294,12 +296,15 @@ export default defineAgent({
         type: "call.in_progress",
         ...(question ? { question: { workerId: workerId! } } : {}),
       });
-      if (canAskQuestion) {
+      if (question && canAskQuestion) {
         if (!inProgress) {
           ctx.shutdown("question_cancelled");
           return;
         }
-        if (!(await canAskQuestion) || disconnected.signal.aborted) {
+        let allowed = await canAskQuestion;
+        if (allowed === undefined && !disconnected.signal.aborted)
+          allowed = await question.canAskQuestion(session);
+        if (!allowed || disconnected.signal.aborted) {
           ctx.shutdown("question_unreachable");
           return;
         }
