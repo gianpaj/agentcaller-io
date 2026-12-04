@@ -9,11 +9,18 @@ export const disclosure = {
   it: "Buongiorno, sono un assistente di intelligenza artificiale di AgentCaller.",
 } satisfies Record<Language, string>;
 
-export async function playDisclosure(
+export function playDisclosure(
   session: voice.AgentSession,
   language: Language,
 ) {
-  const speech = session.say(disclosure[language], {
+  return playFixedSpeech(session, disclosure[language]);
+}
+
+export async function playFixedSpeech(
+  session: voice.AgentSession,
+  text: string,
+) {
+  const speech = session.say(text, {
     allowInterruptions: false,
     addToChatCtx: false,
   });
@@ -26,5 +33,5 @@ export async function playDisclosure(
     playout.interrupted ||
     playout.playbackPosition <= 0
   )
-    throw new Error("AI disclosure playout did not complete");
+    throw new Error("Scripted speech playout did not complete");
 }

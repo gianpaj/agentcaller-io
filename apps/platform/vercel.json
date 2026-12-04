@@ -13,6 +13,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/internal/questions/drain",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/internal/connect/drain",
       "schedule": "* * * * *"
     }

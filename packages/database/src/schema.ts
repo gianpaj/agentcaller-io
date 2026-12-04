@@ -267,7 +267,7 @@ export const calls = pgTable(
     ),
     check(
       "calls_operator_authorization_check",
-      sql`(${table.fundingSource} = 'operator' and ${table.operatorAuthorizedBy} = ${table.clientId} and ${table.operatorAuthorizedBy} is not null and ${table.paymentState} = 'not_required' and coalesce(${table.task}->>'type', '') = 'connect_me' and ${table.stripeBillingAccountId} is null and ${table.billingAuthorizationId} is null) or (${table.fundingSource} = 'x402' and ${table.operatorAuthorizedBy} is null and ${table.paymentState} in ('authorized','settling','settled','failed') and ${table.stripeBillingAccountId} is null and ${table.billingAuthorizationId} is null) or (${table.fundingSource} = 'stripe_postpaid' and ${table.operatorAuthorizedBy} is null and ${table.stripeBillingAccountId} is not null and ${table.billingAuthorizationId} is not null and ${table.requestFingerprint} is not null and ${table.paymentState} in ('accruing','accrued') and ${table.task}->>'type' = 'connect_me')`,
+      sql`(${table.fundingSource} = 'operator' and ${table.operatorAuthorizedBy} = ${table.clientId} and ${table.operatorAuthorizedBy} is not null and ${table.paymentState} = 'not_required' and coalesce(${table.task}->>'type', '') in ('connect_me', 'information') and ${table.stripeBillingAccountId} is null and ${table.billingAuthorizationId} is null) or (${table.fundingSource} = 'x402' and ${table.operatorAuthorizedBy} is null and ${table.paymentState} in ('authorized','settling','settled','failed') and ${table.stripeBillingAccountId} is null and ${table.billingAuthorizationId} is null) or (${table.fundingSource} = 'stripe_postpaid' and ${table.operatorAuthorizedBy} is null and ${table.stripeBillingAccountId} is not null and ${table.billingAuthorizationId} is not null and ${table.requestFingerprint} is not null and ${table.paymentState} in ('accruing','accrued') and ${table.task}->>'type' = 'connect_me')`,
     ),
     unique("calls_id_client_key").on(table.id, table.clientId),
     foreignKey({
@@ -298,6 +298,40 @@ export const calls = pgTable(
     ),
   ],
 );
+
+export const operatorQuestionCalls = pgTable(
+  "operator_question_calls",
+  {
+    callId: uuid("call_id")
+      .primaryKey()
+      .references(() => calls.id, { onDelete: "cascade" }),
+    dialPermitId: uuid("dial_permit_id").notNull().defaultRandom(),
+    dialExpiresAt: timestamp("dial_expires_at", {
+      withTimezone: true,
+    }).notNull(),
+    workerId: uuid("worker_id"),
+    consent: text("consent").$type<"granted" | "declined" | "withdrawn">(),
+    consentAt: timestamp("consent_at", { withTimezone: true }),
+    recordingExpiresAt: timestamp("recording_expires_at", {
+      withTimezone: true,
+    }),
+    egressId: text("egress_id"),
+    recordingReadyAt: timestamp("recording_ready_at", { withTimezone: true }),
+    recordingApproved: boolean("recording_approved").notNull().default(false),
+    recordingCheckedAt: timestamp("recording_checked_at", {
+      withTimezone: true,
+    }),
+    recordingDeletedAt: timestamp("recording_deleted_at", {
+      withTimezone: true,
+    }),
+  },
+  (table) => [
+    check(
+      "operator_question_calls_consent_check",
+      sql`${table.consent} in ('granted', 'declined', 'withdrawn')`,
+    ),
+  ],
+).enableRLS();
 
 export const callEvents = pgTable(
   "call_events",

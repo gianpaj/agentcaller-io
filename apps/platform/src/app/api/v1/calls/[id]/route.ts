@@ -12,6 +12,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { authenticateApiRequest, ApiError } from "@/lib/auth";
 import { database } from "@/lib/database";
 import { errorResponse } from "@/lib/http";
+import { discardQuestionRecording } from "@/lib/question-recording";
 import { deleteRecording } from "@/lib/r2";
 
 async function loadCall(id: string, clientId: string) {
@@ -113,6 +114,17 @@ export async function DELETE(
         409,
         "Connect job deletion requires completed provider cleanup and payment reconciliation",
       );
+    if (
+      call.fundingSource === "operator" &&
+      (call.task as { type?: string }).type === "information"
+    ) {
+      if (!call.endedAt)
+        throw new ApiError(
+          409,
+          "Wait for the question call to end before deleting it",
+        );
+      await discardQuestionRecording(call.id);
+    }
     if (call.recordingKey) await deleteRecording(call.recordingKey);
     await database()
       .update(paymentSettlements)

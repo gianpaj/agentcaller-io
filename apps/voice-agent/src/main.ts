@@ -2,21 +2,25 @@ import { cli, defineAgent, log, voice, ServerOptions } from "@livekit/agents";
 import {
   connectDispatchSchema,
   taskDispatchSchema,
+  questionCallDispatchSchema,
+  questionCallDialReplySchema,
   type CreateCallInput,
 } from "@agentcaller/contracts";
 import { RoomEvent, type RemoteParticipant } from "@livekit/rtc-node";
+import { randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { SipCallError, SipClient, RoomServiceClient } from "livekit-server-sdk";
-import { reportEvent } from "./platform.js";
+import { questionRequest, reportEvent } from "./platform.js";
 
 import { connectLiveKit } from "./connect-livekit.js";
 import { sipFailure } from "./connect-flow.js";
 import { callInference } from "./call-inference.js";
 import { playDisclosure } from "./disclosure.js";
-import { setupLangfuse } from "./telemetry.js";
+import { operatorQuestion } from "./question-call.js";
+import { setupLangfuse, type TraceCall } from "./telemetry.js";
 
 // Trace metadata is optional when consuming queued jobs from older platforms.
 const jobTraceMetadata = {
@@ -59,25 +63,76 @@ export default defineAgent({
     // Each job has its own SDK logger. Keep the worker's own status logs.
     log().level = "silent";
     const raw = JSON.parse(ctx.job.metadata);
-    const metadata = (
-      raw?.kind === "connect_me" ? connectJobSchema : taskJobSchema
-    ).parse(raw);
-    const { callId, fundingSource } = metadata;
-    const traceIdentity = { clientId: metadata.clientId, fundingSource };
-    if ("kind" in metadata) {
-      await connectLiveKit(ctx, callId, metadata.attemptId, traceIdentity);
+    if (raw?.kind === "connect_me") {
+      const job = connectJobSchema.parse(raw);
+      await connectLiveKit(ctx, job.callId, job.attemptId, {
+        clientId: job.clientId,
+        fundingSource: job.fundingSource,
+      });
       return;
     }
-    if (metadata.input.task.type === "connect_me")
-      throw new Error("connect_me requires a durable attempt dispatch");
-    const provider = setupLangfuse({
+    const questionJob =
+      raw?.kind === "outbound_question"
+        ? questionCallDispatchSchema.parse(raw)
+        : undefined;
+    const workerId = questionJob ? randomUUID() : undefined;
+    let questionDial:
+      | Extract<z.infer<typeof questionCallDialReplySchema>, { granted: true }>
+      | undefined;
+    if (questionJob) {
+      try {
+        await ctx.connect();
+        if (ctx.room.name !== `call_${questionJob.callId}`) return;
+        const response = questionCallDialReplySchema.safeParse(
+          await questionRequest(questionJob.callId, {
+            action: "dial",
+            dialPermitId: questionJob.dialPermitId,
+            workerId: workerId!,
+          }),
+        );
+        if (!response.success || !response.data.granted) return;
+        questionDial = response.data;
+      } finally {
+        if (!questionDial) ctx.shutdown("question_dial_not_granted");
+      }
+    }
+    const metadata =
+      questionJob && questionDial
+        ? {
+            ...questionDial,
+            callId: questionJob.callId,
+            fundingSource: "operator" as const,
+          }
+        : taskJobSchema.parse(raw);
+    const { callId, fundingSource } = metadata;
+    if (
+      !questionDial &&
+      (metadata.input.task.type === "connect_me" ||
+        fundingSource === "operator")
+    )
+      throw new Error("Call requires an authorized job dispatch");
+    const traceCall: TraceCall = {
       callId,
-      ...traceIdentity,
+      clientId: metadata.clientId,
+      fundingSource,
       kind: metadata.input.task.type,
       region: metadata.region,
       destination: metadata.input.destination,
       language: metadata.input.language,
-    });
+      ...(questionDial
+        ? { diagnosticsOnly: true, recordingPage: questionDial.recordingPage }
+        : {}),
+    };
+    const provider = setupLangfuse(traceCall);
+    const question = questionDial
+      ? operatorQuestion(
+          ctx,
+          callId,
+          workerId!,
+          questionDial.input,
+          Boolean(questionDial.recordingPage),
+        )
+      : undefined;
     const legacyEnv = z
       .object({
         LIVEKIT_URL: z.string().url(),
@@ -93,6 +148,7 @@ export default defineAgent({
       legacyEnv.LIVEKIT_URL,
       legacyEnv.LIVEKIT_API_KEY,
       legacyEnv.LIVEKIT_API_SECRET,
+      question ? { failover: false } : undefined,
     );
     const rooms = new RoomServiceClient(
       legacyEnv.LIVEKIT_URL,
@@ -100,15 +156,19 @@ export default defineAgent({
       legacyEnv.LIVEKIT_API_SECRET,
     );
 
-    if (!(await reportEvent(callId, { type: "call.dialing" }))) return;
-    await ctx.connect();
+    if (!question) {
+      if (!(await reportEvent(callId, { type: "call.dialing" }))) return;
+      await ctx.connect();
+    }
     const roomName = ctx.room.name;
     if (!roomName) throw new Error("Missing room name");
     const businessIdentity = `business_${callId}`;
 
-    const agent = new voice.Agent({
-      instructions: instructions(metadata.input),
-    });
+    const agent =
+      question?.agent ??
+      new voice.Agent({
+        instructions: instructions(metadata.input),
+      });
     const session = new voice.AgentSession({
       ...callInference(metadata.input.language, metadata.input.voiceId, {
         temperature: 0.2,
@@ -131,9 +191,13 @@ export default defineAgent({
     let startedAt: number | undefined;
     let reported = false;
     let businessDisconnected = false;
+    const disconnected = new AbortController();
     const onParticipantDisconnected = (participant: RemoteParticipant) => {
-      if (participant.identity === businessIdentity)
+      if (participant.identity === businessIdentity) {
         businessDisconnected = true;
+        disconnected.abort();
+        if (question) ctx.shutdown("business_disconnected");
+      }
     };
     ctx.room.on(RoomEvent.ParticipantDisconnected, onParticipantDisconnected);
 
@@ -154,6 +218,16 @@ export default defineAgent({
         answered: startedAt !== undefined,
         durationSeconds,
         outcome,
+        ...(question
+          ? {
+              question: {
+                workerId: workerId!,
+                ...(type === "call.completed"
+                  ? question.result(businessDisconnected)
+                  : {}),
+              },
+            }
+          : {}),
       });
     };
 
@@ -163,6 +237,8 @@ export default defineAgent({
           RoomEvent.ParticipantDisconnected,
           onParticipantDisconnected,
         );
+        question?.close();
+        disconnected.abort();
         await rooms.deleteRoom(roomName).catch(() => {});
         await roomIO.close().catch(() => {});
         await reportTerminal("call.completed", { reason: "call_ended" });
@@ -173,6 +249,26 @@ export default defineAgent({
 
     let stage = "dial";
     try {
+      let canAskQuestion: Promise<boolean | undefined> | undefined;
+      if (question) {
+        stage = "session_start";
+        // AMD uses this room to wait for the SIP leg to become active.
+        session._roomIO = roomIO;
+        roomIO.start();
+        await session.start({ agent, record: false });
+        canAskQuestion = question.canAskQuestion(session).catch(() => {
+          console.warn("Question answering-machine detection failed", {
+            callId,
+          });
+          return false;
+        });
+      }
+      stage = "dial";
+      if (questionDial && Date.parse(questionDial.expiresAt) <= Date.now()) {
+        await reportTerminal("call.failed", { reason: "dial_permit_expired" });
+        ctx.shutdown("dial_permit_expired");
+        return;
+      }
       await sip.createSipParticipant(
         metadata.region === "eu"
           ? legacyEnv.LIVEKIT_SIP_TRUNK_EU
@@ -191,12 +287,35 @@ export default defineAgent({
         },
       );
       startedAt = Date.now();
-      stage = "session_start";
-      roomIO.start();
-      await session.start({ agent, record: false });
-      await reportEvent(callId, { type: "call.in_progress" });
+      if (!question) {
+        stage = "session_start";
+        roomIO.start();
+        await session.start({ agent, record: false });
+      }
+      const inProgress = await reportEvent(callId, {
+        type: "call.in_progress",
+        ...(question ? { question: { workerId: workerId! } } : {}),
+      });
+      if (question && canAskQuestion) {
+        if (!inProgress) {
+          ctx.shutdown("question_cancelled");
+          return;
+        }
+        let allowed = await canAskQuestion;
+        if (allowed === undefined && !disconnected.signal.aborted)
+          allowed = await question.canAskQuestion(session);
+        if (!allowed || disconnected.signal.aborted) {
+          ctx.shutdown("question_unreachable");
+          return;
+        }
+      }
       stage = "disclosure";
       await playDisclosure(session, metadata.input.language);
+      if (question) {
+        stage = "question";
+        await question.ask(session, disconnected.signal);
+        return;
+      }
       stage = "opening_reply";
       session.clearUserTurn();
       const opening = session.generateReply({

@@ -52,14 +52,14 @@ it("enforces the operator job cap", () => {
     authorizeOperatorInput(admin, { ...input, maxAmountUsd: 6 }, env),
   ).toThrow("operator job cap");
 });
-it("does not exempt existing task types from x402", () => {
+it("keeps operator question funding off by default", () => {
   expect(() =>
     authorizeOperatorInput(
       admin,
       { ...input, task: { type: "information", questions: ["Hours?"] } },
       env,
     ),
-  ).toThrow("connect_me only");
+  ).toThrow("question calls are disabled");
 });
 it("never sends operator jobs to settlement, even when called repeatedly", async () => {
   const call = { fundingSource: "operator" } as typeof calls.$inferSelect;
@@ -67,4 +67,36 @@ it("never sends operator jobs to settlement, even when called repeatedly", async
     false,
   );
   expect(await settleCallOnce(call, { kind: "unanswered" })).toBe(false);
+});
+
+it("limits enabled operator questions to approved destination and question pairs", () => {
+  const question = {
+    ...input,
+    maxDurationSeconds: 120,
+    task: { type: "information" as const, questions: ["Hours?"] },
+  };
+  const pilot = {
+    OPERATOR_QUESTION_CALLS_ENABLED: "true",
+    OPERATOR_QUESTION_TEST_CASES: JSON.stringify([
+      { destination: question.destination, question: "Hours?" },
+    ]),
+  };
+  expect(() => authorizeOperatorInput(admin, question, pilot)).not.toThrow();
+  expect(() =>
+    authorizeOperatorInput(
+      admin,
+      { ...question, destination: "+34911000000" },
+      pilot,
+    ),
+  ).toThrow("outside the operator pilot");
+  expect(() =>
+    authorizeOperatorInput(
+      admin,
+      {
+        ...question,
+        task: { type: "information", questions: ["Hours?", "Prices?"] },
+      },
+      pilot,
+    ),
+  ).toThrow("one question");
 });

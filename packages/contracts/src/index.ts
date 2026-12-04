@@ -188,6 +188,8 @@ export const questionCallDialReplySchema = z.discriminatedUnion("granted", [
   z.strictObject({
     granted: z.literal(true),
     input: questionCallInputSchema,
+    clientId: z.uuid().optional(),
+    recordingPage: z.url().optional(),
     region: z.enum(["eu", "us"]),
     // The worker must start dialing before this deadline. The call has its own time limit.
     expiresAt: z.iso.datetime(),
@@ -230,3 +232,14 @@ export const questionCallRecordingSchema = z.discriminatedUnion("state", [
     state: z.enum(["processing", "unavailable", "expired"]),
   }),
 ]);
+
+export const questionCallRecordingRequestSchema = z.strictObject({
+  workerId: z.uuid(),
+  decision: z.enum(["granted", "declined", "withdrawn"]),
+});
+
+export const questionCallReportSchema = z.strictObject({
+  workerId: z.uuid(),
+  answer: questionCallAnswerSchema.optional(),
+  approveRecording: z.boolean().optional(),
+});

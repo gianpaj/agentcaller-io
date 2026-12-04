@@ -22,6 +22,8 @@ export type TraceCall = Pick<CreateCallInput, "destination" | "language"> & {
   fundingSource: (typeof fundingSources)[number] | undefined;
   kind: CallTask["type"];
   region: "eu" | "us";
+  recordingPage?: string;
+  diagnosticsOnly?: boolean;
 };
 
 const redactedAttributes = new Set([
@@ -85,8 +87,12 @@ class CallSpanProcessor extends LangfuseSpanProcessor {
     }
     if (this.call.clientId) attributes["langfuse.user.id"] = this.call.clientId;
     attributes["langfuse.trace.metadata.language"] = this.call.language;
-    if (!redact)
+    if (!redact) {
       attributes["langfuse.trace.metadata.destination"] = this.call.destination;
+    }
+    if (this.call.fundingSource === "operator" && this.call.recordingPage)
+      attributes["langfuse.trace.metadata.recording_page"] =
+        this.call.recordingPage;
     // LiveKit Cloud exports the original span independently.
     const langfuseSpan: ReadableSpan = Object.create(span, {
       attributes: { value: attributes },
@@ -104,7 +110,7 @@ export function setupLangfuse(call: TraceCall, exporter?: SpanExporter) {
   if (!LANGFUSE_PUBLIC_KEY || !LANGFUSE_SECRET_KEY || !LANGFUSE_BASE_URL)
     return undefined;
 
-  const allowPii = allowPiiFor(call.fundingSource);
+  const allowPii = allowPiiFor(call.fundingSource) && !call.diagnosticsOnly;
   const liveKitProcessors = new telemetry.FanoutSpanProcessor();
   const callAttributes = Object.assign(new NoopSpanProcessor(), {
     onStart(span: Span) {

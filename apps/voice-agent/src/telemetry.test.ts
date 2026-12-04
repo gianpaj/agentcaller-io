@@ -172,3 +172,41 @@ it.each([call.clientId, undefined])(
     }
   },
 );
+
+it.each(["operator", "x402"] as const)(
+  "limits a %s question trace to diagnostic data",
+  async (fundingSource) => {
+    const exporter = new InMemorySpanExporter();
+    const recordingPage = "https://offline.invalid/app/calls/test#recording";
+    const provider = setupLangfuse(
+      {
+        ...call,
+        kind: "information",
+        fundingSource,
+        diagnosticsOnly: true,
+        recordingPage,
+      },
+      exporter,
+    )!;
+    try {
+      telemetry.tracer
+        .startSpan({
+          name: "voice_turn",
+          attributes: {
+            "lk.pii.user_transcript": "Test answer",
+            "gen_ai.tool.call.arguments": "Test tool arguments",
+          },
+        })
+        .end();
+      await provider.forceFlush();
+      const [finished] = exporter.getFinishedSpans();
+      expect(finished.attributes["lk.pii.user_transcript"]).toBeUndefined();
+      expect(finished.attributes["gen_ai.tool.call.arguments"]).toBeUndefined();
+      expect(
+        finished.attributes["langfuse.trace.metadata.recording_page"],
+      ).toBe(fundingSource === "operator" ? recordingPage : undefined);
+    } finally {
+      await provider.shutdown();
+    }
+  },
+);
