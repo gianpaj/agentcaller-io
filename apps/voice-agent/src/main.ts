@@ -80,17 +80,21 @@ export default defineAgent({
       | Extract<z.infer<typeof questionCallDialReplySchema>, { granted: true }>
       | undefined;
     if (questionJob) {
-      await ctx.connect();
-      if (ctx.room.name !== `call_${questionJob.callId}`) return;
-      const response = questionCallDialReplySchema.safeParse(
-        await questionRequest(questionJob.callId, {
-          action: "dial",
-          dialPermitId: questionJob.dialPermitId,
-          workerId: workerId!,
-        }),
-      );
-      if (!response.success || !response.data.granted) return;
-      questionDial = response.data;
+      try {
+        await ctx.connect();
+        if (ctx.room.name !== `call_${questionJob.callId}`) return;
+        const response = questionCallDialReplySchema.safeParse(
+          await questionRequest(questionJob.callId, {
+            action: "dial",
+            dialPermitId: questionJob.dialPermitId,
+            workerId: workerId!,
+          }),
+        );
+        if (!response.success || !response.data.granted) return;
+        questionDial = response.data;
+      } finally {
+        if (!questionDial) ctx.shutdown("question_dial_not_granted");
+      }
     }
     const metadata =
       questionJob && questionDial
