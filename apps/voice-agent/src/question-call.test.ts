@@ -8,7 +8,15 @@ import { playFixedSpeech } from "./disclosure.js";
 
 vi.mock("@livekit/agents", () => ({
   llm: { tool: (options: unknown) => options },
-  voice: { Agent: class {} },
+  voice: {
+    Agent: class {
+      constructor(readonly options: { instructions: string }) {}
+
+      get instructions() {
+        return this.options.instructions;
+      }
+    },
+  },
 }));
 vi.mock("./platform.js", () => ({ questionRequest: vi.fn() }));
 vi.mock("./disclosure.js", () => ({ playFixedSpeech: vi.fn() }));
@@ -47,6 +55,8 @@ it.each([
     const callId = "test-call";
     const workerId = "test-worker";
     const room = new EventEmitter();
+    const text =
+      language === "en" ? "What are your hours?" : "¿Cuál es su horario?";
     const business = { identity: `business_${callId}` };
     const ctx = { room } as unknown as JobContext;
     const session = {
@@ -73,9 +83,12 @@ it.each([
         language,
         maxDurationSeconds: 120,
         maxAmountUsd: 1,
-        task: { type: "information", questions: ["What are your hours?"] },
+        task: { type: "information", questions: [text] },
       },
       true,
+    );
+    expect(question.agent.instructions).toContain(
+      `<<<QUESTION\n${JSON.stringify(text)}\nQUESTION>>>`,
     );
     const started = question.ask(session, new AbortController().signal);
     expect(playFixedSpeech).toHaveBeenCalledWith(
@@ -97,10 +110,7 @@ it.each([
       workerId,
       decision,
     });
-    expect(playFixedSpeech).toHaveBeenLastCalledWith(
-      session,
-      "What are your hours?",
-    );
+    expect(playFixedSpeech).toHaveBeenLastCalledWith(session, text);
     expect(question.result(true).approveRecording).toBe(approved);
     if (approved) {
       room.emit(RoomEvent.DtmfReceived, 2, "2", business);
