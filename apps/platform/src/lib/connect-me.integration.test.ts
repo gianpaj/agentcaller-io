@@ -43,7 +43,11 @@ import {
   questionRecordingKey,
   recordQuestionConsent,
 } from "./question-recording";
-import { EgressClient, EgressInfo } from "livekit-server-sdk";
+import {
+  EgressClient,
+  EgressInfo,
+  RoomServiceClient,
+} from "livekit-server-sdk";
 import { ownedQuestionRecording, playbackState } from "./question-playback";
 import { drainQuestionCalls } from "./question-drain";
 import { submitCall } from "./submit-call";
@@ -275,54 +279,76 @@ run("connect ledger with PostgreSQL locks", () => {
     ).toBe("ready");
   });
 
-  it("stops a recorder accepted by LiveKit after the start request times out", async () => {
-    const { created, job } = await createQuestionCall();
-    configureQuestionRecording();
-    const workerId = randomUUID();
-    await grantQuestionDial(created.id, {
-      workerId,
-      dialPermitId: job.dialPermitId,
-    });
-    await db
-      .update(calls)
-      .set({ state: "in_progress" })
-      .where(eq(calls.id, created.id));
-    const recording = EgressInfo.fromJson({
-      egressId: "accepted",
-      roomName: `call_${created.id}`,
-      status: "EGRESS_ACTIVE",
-    });
-    const start = vi
-      .spyOn(EgressClient.prototype, "startEgress")
-      .mockRejectedValue(new Error("Start timed out"));
-    const list = vi
-      .spyOn(EgressClient.prototype, "listEgress")
-      .mockResolvedValue([recording]);
-    const stop = vi
-      .spyOn(EgressClient.prototype, "stopEgress")
-      .mockResolvedValue(recording);
-    try {
-      expect(
-        await recordQuestionConsent(created.id, {
+  it.each([false, true])(
+    "stops a recorder after a start timeout (retry stop: %s)",
+    async (retryStop) => {
+      const { created, job } = await createQuestionCall();
+      configureQuestionRecording();
+      const workerId = randomUUID();
+      await grantQuestionDial(created.id, {
+        workerId,
+        dialPermitId: job.dialPermitId,
+      });
+      await db
+        .update(calls)
+        .set({ state: "in_progress" })
+        .where(eq(calls.id, created.id));
+      const recording = EgressInfo.fromJson({
+        egressId: "accepted",
+        roomName: `call_${created.id}`,
+        status: "EGRESS_ACTIVE",
+      });
+      const start = vi
+        .spyOn(EgressClient.prototype, "startEgress")
+        .mockRejectedValue(new Error("Start timed out"));
+      const list = vi
+        .spyOn(EgressClient.prototype, "listEgress")
+        .mockResolvedValue([recording]);
+      const stop = vi
+        .spyOn(EgressClient.prototype, "stopEgress")
+        .mockResolvedValue(recording);
+      if (retryStop)
+        stop.mockRejectedValueOnce(new Error("Recorder stop timed out"));
+      const closeRoom = vi
+        .spyOn(RoomServiceClient.prototype, "deleteRoom")
+        .mockRejectedValue(new Error("Room close timed out"));
+      try {
+        const grant = recordQuestionConsent(created.id, {
           workerId,
           decision: "granted",
-        }),
-      ).toBe(false);
-      expect(start).toHaveBeenCalledTimes(1);
-      expect(list).toHaveBeenCalledExactlyOnceWith({
-        roomName: recording.roomName,
-        active: true,
-      });
-      expect(stop).toHaveBeenCalledExactlyOnceWith("accepted");
-      expect((await ownedQuestionRecording(created.id, clientId)).consent).toBe(
-        "withdrawn",
-      );
-    } finally {
-      start.mockRestore();
-      list.mockRestore();
-      stop.mockRestore();
-    }
-  });
+        });
+        if (retryStop) {
+          await expect(grant).rejects.toThrow("Room close timed out");
+          expect(closeRoom).toHaveBeenCalledExactlyOnceWith(recording.roomName);
+          expect(
+            await recordQuestionConsent(created.id, {
+              workerId,
+              decision: "withdrawn",
+            }),
+          ).toBe(false);
+        } else {
+          await expect(grant).resolves.toBe(false);
+          expect(closeRoom).not.toHaveBeenCalled();
+        }
+        expect(start).toHaveBeenCalledTimes(1);
+        expect(list).toHaveBeenCalledTimes(retryStop ? 2 : 1);
+        expect(list).toHaveBeenLastCalledWith({
+          roomName: recording.roomName,
+          active: true,
+        });
+        expect(stop).toHaveBeenCalledTimes(retryStop ? 2 : 1);
+        expect(stop).toHaveBeenLastCalledWith("accepted");
+        expect(
+          (await ownedQuestionRecording(created.id, clientId)).consent,
+        ).toBe("withdrawn");
+      } finally {
+        start.mockRestore();
+        list.mockRestore();
+        stop.mockRestore();
+        closeRoom.mockRestore();
+      }
+    },
+  );
 
   it("drains newer recordings after a full batch fails and clears failed Egress", async () => {
     configureQuestionRecording();

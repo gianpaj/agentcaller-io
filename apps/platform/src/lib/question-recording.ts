@@ -12,7 +12,7 @@ import {
   WebhookConfig,
   type EgressInfo,
 } from "livekit-server-sdk";
-import { and, eq, gt, isNull, or } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { questionCallRecordingRequestSchema } from "@agentcaller/contracts";
 import { setTimeout as delay } from "node:timers/promises";
@@ -43,7 +43,11 @@ async function withdrawQuestionRecording(
 ) {
   const [withdrawn] = await database()
     .update(operatorQuestionCalls)
-    .set({ consent: "withdrawn", consentAt: new Date() })
+    .set({
+      consent: "withdrawn",
+      consentAt: sql`case when ${operatorQuestionCalls.consent} = 'withdrawn'
+        then ${operatorQuestionCalls.consentAt} else now() end`,
+    })
     .where(
       and(
         eq(operatorQuestionCalls.callId, callId),
@@ -51,6 +55,11 @@ async function withdrawQuestionRecording(
         or(
           isNull(operatorQuestionCalls.consent),
           eq(operatorQuestionCalls.consent, "granted"),
+          and(
+            eq(operatorQuestionCalls.consent, "withdrawn"),
+            isNotNull(operatorQuestionCalls.recordingExpiresAt),
+            isNull(operatorQuestionCalls.recordingDeletedAt),
+          ),
         ),
       ),
     )
@@ -61,12 +70,18 @@ async function withdrawQuestionRecording(
   }
 
   const egressId = withdrawn?.egressId || start?.egressId;
-  if (!egressId && !start) return;
+  if (!egressId && !start && !withdrawn?.recordingExpiresAt) return;
   const roomName = roomNameForCall(callId);
   try {
     const client = questionEgressClient();
     if (egressId) {
-      await client.stopEgress(egressId);
+      try {
+        await client.stopEgress(egressId);
+      } catch (error) {
+        const [current] = await client.listEgress({ egressId });
+        if (!current || current.status < EgressStatus.EGRESS_ENDING)
+          throw error;
+      }
       return;
     }
     const active = await client.listEgress({ roomName, active: true });
@@ -74,6 +89,7 @@ async function withdrawQuestionRecording(
       await Promise.all(active.map((job) => client.stopEgress(job.egressId)));
       return;
     }
+    if (!start) return;
   } catch {
     console.warn("Question recorder stop unconfirmed", { callId });
   }
