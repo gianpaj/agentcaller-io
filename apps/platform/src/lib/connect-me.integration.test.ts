@@ -18,6 +18,7 @@ import {
   callLegs,
   paymentSettlements,
   rateCards,
+  operatorQuestionCalls,
 } from "@agentcaller/database";
 import { eq, sql } from "drizzle-orm";
 import { createCallSchema, type ConnectEvent } from "@agentcaller/contracts";
@@ -35,6 +36,14 @@ vi.mock("./auth", async (original) => ({
 import { POST } from "../app/api/v1/calls/route";
 import { authorizeOperatorCall } from "./operator-funding";
 import { attemptReserve } from "./connect-policy";
+import { grantQuestionDial } from "./operator-question";
+import {
+  finishQuestionRecording,
+  questionRecordingKey,
+  recordQuestionConsent,
+} from "./question-recording";
+import { EgressClient, EgressInfo } from "livekit-server-sdk";
+import { ownedQuestionRecording, playbackState } from "./question-playback";
 import { submitCall } from "./submit-call";
 
 // This suite owns a disposable database, never DATABASE_URL or a Supabase project.
@@ -84,6 +93,7 @@ run("connect ledger with PostgreSQL locks", () => {
       "20261018120000_stripe_payment_states.sql",
       "20261018120100_stripe_postpaid_billing.sql",
       "20261201130000_connect_me_ireland.sql",
+      "20261203120000_operator_question_calls.sql",
     ])
       await client.unsafe(
         readFileSync(
@@ -135,6 +145,124 @@ run("connect ledger with PostgreSQL locks", () => {
       status: "authorized",
     });
   });
+  it("grants one worker permission and keeps audio private until upload and approval", async () => {
+    const question = "What are your hours?";
+    vi.stubEnv("OPERATOR_QUESTION_CALLS_ENABLED", "true");
+    vi.stubEnv("OPERATOR_QUESTION_RECORDING_ENABLED", "true");
+    vi.stubEnv(
+      "OPERATOR_QUESTION_TEST_CASES",
+      JSON.stringify([{ destination: input.destination, question }]),
+    );
+    await db
+      .update(clientProfiles)
+      .set({ isOperator: true })
+      .where(eq(clientProfiles.id, clientId));
+    const [created] = await db
+      .insert(calls)
+      .values({
+        clientId,
+        operatorAuthorizedBy: clientId,
+        fundingSource: "operator",
+        paymentState: "not_required",
+        idempotencyKey: randomUUID(),
+        ...input,
+        language: "es",
+        maxDurationSeconds: 120,
+        task: { type: "information", questions: [question] },
+        maxAmountMicros: 1_000_000,
+        rateCardVersion: "test",
+      })
+      .returning();
+    const [job] = await db
+      .insert(operatorQuestionCalls)
+      .values({
+        callId: created.id,
+        dialExpiresAt: new Date(now.getTime() + 120_000),
+      })
+      .returning();
+    const workers = [randomUUID(), randomUUID()];
+    const decisions = await Promise.all(
+      workers.map((workerId) =>
+        grantQuestionDial(created.id, {
+          workerId,
+          dialPermitId: job.dialPermitId,
+        }),
+      ),
+    );
+    expect(decisions.filter((decision) => decision.granted)).toHaveLength(1);
+    expect(
+      await ownedQuestionRecording(created.id, randomUUID()),
+    ).toBeUndefined();
+    const workerId =
+      workers[decisions.findIndex((decision) => decision.granted)];
+    const consent = { decision: "granted" as const, workerId };
+    const start = vi
+      .spyOn(EgressClient.prototype, "startEgress")
+      .mockImplementation(async () => {
+        expect(
+          (await ownedQuestionRecording(created.id, clientId)).consent,
+        ).toBe("granted");
+        return EgressInfo.fromJson({
+          egressId: "expected",
+          status: "EGRESS_ACTIVE",
+        });
+      });
+    try {
+      expect(await recordQuestionConsent(created.id, consent)).toBe(false);
+      expect(start).not.toHaveBeenCalled();
+      await db
+        .update(calls)
+        .set({ state: "in_progress" })
+        .where(eq(calls.id, created.id));
+      for (const [name, value] of Object.entries({
+        LIVEKIT_URL: "https://offline.invalid",
+        LIVEKIT_API_KEY: "test",
+        LIVEKIT_API_SECRET: "test",
+        LIVEKIT_AGENT_EU: "test",
+        LIVEKIT_AGENT_US: "test",
+        R2_ACCOUNT_ID: "test",
+        R2_ACCESS_KEY_ID: "test",
+        R2_SECRET_ACCESS_KEY: "test",
+        R2_BUCKET: "test",
+      }))
+        vi.stubEnv(name, value);
+      expect(await recordQuestionConsent(created.id, consent)).toBe(true);
+      expect(await recordQuestionConsent(created.id, consent)).toBe(false);
+      expect(start).toHaveBeenCalledTimes(1);
+    } finally {
+      start.mockRestore();
+    }
+    const finished = EgressInfo.fromJson({
+      roomName: `call_${created.id}`,
+      status: "EGRESS_COMPLETE",
+      egressId: "expected",
+      fileResults: [
+        { filename: questionRecordingKey(created.id), size: "100" },
+      ],
+    });
+    await finishQuestionRecording(
+      created.id,
+      EgressInfo.fromJson({
+        ...(finished.toJson() as object),
+        egressId: "unrelated",
+      }),
+    );
+    expect(
+      (await ownedQuestionRecording(created.id, clientId)).readyAt,
+    ).toBeNull();
+    await finishQuestionRecording(created.id, finished);
+    expect(
+      playbackState(await ownedQuestionRecording(created.id, clientId)),
+    ).toBe("processing");
+    await db
+      .update(operatorQuestionCalls)
+      .set({ recordingApproved: true })
+      .where(eq(operatorQuestionCalls.callId, created.id));
+    expect(
+      playbackState(await ownedQuestionRecording(created.id, clientId)),
+    ).toBe("ready");
+  });
+
   async function start(at = now) {
     const attempt = (await claimConnectAttempt(callId, db, at))!;
     const workerId = randomUUID();

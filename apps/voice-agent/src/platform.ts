@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { questionCallReportSchema } from "@agentcaller/contracts";
 
 const agentEnv = z.object({
   PLATFORM_URL: z.string().url(),
@@ -17,6 +18,7 @@ export type CallEvent = {
   answered?: boolean;
   durationSeconds?: number;
   outcome?: Record<string, unknown>;
+  question?: z.infer<typeof questionCallReportSchema>;
 };
 
 const MAX_ATTEMPTS = 4;
@@ -47,7 +49,14 @@ export async function reportEvent(callId: string, event: CallEvent) {
         body: JSON.stringify(event),
         signal,
       });
-      if (response.ok) return true;
+      if (response.ok) {
+        if (event.question && event.type === "call.in_progress") {
+          const result = await response.json();
+          return result?.data?.state === "in_progress" && !result.ignored;
+        }
+        await response.body?.cancel();
+        return true;
+      }
       await response.body?.cancel();
       console.error("Call event callback failed", {
         stage: event.type,
@@ -161,4 +170,32 @@ export async function connectRequest(
     }
   }
   return { allowed: false };
+}
+
+export async function questionRequest(
+  callId: string,
+  command: Record<string, string>,
+) {
+  const { PLATFORM_URL, AGENT_CALLBACK_SECRET } = env();
+  try {
+    const response = await fetch(
+      `${PLATFORM_URL.replace(/\/$/, "")}/api/internal/calls/${callId}/question`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-agentcaller-agent-secret": AGENT_CALLBACK_SECRET,
+        },
+        body: JSON.stringify(command),
+        signal: AbortSignal.timeout(command.action === "dial" ? 5_000 : 9_000),
+      },
+    );
+    if (response.ok) return (await response.json()) as unknown;
+    await response.body?.cancel();
+  } catch {
+    console.warn("Question callback response unavailable", {
+      callId,
+      action: command.action,
+    });
+  }
 }
