@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { S3Client } from "@aws-sdk/client-s3";
 import {
@@ -35,6 +35,9 @@ vi.mock("./auth", async (original) => ({
   authenticateApiRequest: async () => routeState.client,
 }));
 import { POST } from "../app/api/v1/calls/route";
+import { DELETE as deleteCall } from "../app/api/v1/calls/[id]/route";
+import { POST as postCallEvent } from "../app/api/internal/calls/[id]/event/route";
+import { POST as postEgress } from "../app/api/internal/questions/egress/route";
 import { authorizeOperatorCall } from "./operator-funding";
 import { attemptReserve } from "./connect-policy";
 import { grantQuestionDial } from "./operator-question";
@@ -44,6 +47,7 @@ import {
   recordQuestionConsent,
 } from "./question-recording";
 import {
+  AccessToken,
   EgressClient,
   EgressInfo,
   RoomServiceClient,
@@ -266,17 +270,77 @@ run("connect ledger with PostgreSQL locks", () => {
     expect(
       (await ownedQuestionRecording(created.id, clientId)).readyAt,
     ).toBeNull();
-    await finishQuestionRecording(created.id, finished);
+    const body = JSON.stringify({
+      event: "egress_ended",
+      egressInfo: finished.toJson(),
+    });
+    const token = new AccessToken("test", "test");
+    token.sha256 = createHash("sha256").update(body).digest("base64");
+    const signed = await token.toJwt();
+    const egressRequest = (payload: string) =>
+      new Request("https://offline.invalid/egress", {
+        method: "POST",
+        headers: { authorization: signed },
+        body: payload,
+      });
+    expect((await postEgress(egressRequest(body + " "))).status).toBe(401);
+    expect(
+      (await ownedQuestionRecording(created.id, clientId)).readyAt,
+    ).toBeNull();
+    expect((await postEgress(egressRequest(body))).status).toBe(204);
     expect(
       playbackState(await ownedQuestionRecording(created.id, clientId)),
     ).toBe("processing");
-    await db
-      .update(operatorQuestionCalls)
-      .set({ recordingApproved: true })
-      .where(eq(operatorQuestionCalls.callId, created.id));
-    expect(
-      playbackState(await ownedQuestionRecording(created.id, clientId)),
-    ).toBe("ready");
+    const params = { params: Promise.resolve({ id: created.id }) };
+    const agentSecret = "offline".repeat(5);
+    vi.stubEnv("AGENT_CALLBACK_SECRET", agentSecret);
+    const complete = (question: unknown) =>
+      postCallEvent(
+        new Request("https://offline.invalid/event", {
+          method: "POST",
+          headers: { "x-agentcaller-agent-secret": agentSecret },
+          body: JSON.stringify({ type: "call.completed", question }),
+        }),
+        params,
+      );
+    const answer = { status: "answered", answer: "Weekdays, 9 to 5" };
+    const ownedDelete = () =>
+      deleteCall(
+        new Request("https://offline.invalid/call", { method: "DELETE" }),
+        params,
+      );
+    const send = vi.spyOn(S3Client.prototype, "send").mockResolvedValue();
+    try {
+      routeState.client = { id: clientId };
+      expect((await ownedDelete()).status).toBe(409);
+      expect((await complete({ workerId: randomUUID(), answer })).status).toBe(
+        409,
+      );
+      expect(
+        (await complete({ workerId, approveRecording: true })).status,
+      ).toBe(422);
+      expect(
+        (await ownedQuestionRecording(created.id, clientId)).approved,
+      ).toBe(false);
+      expect(
+        (await complete({ workerId, answer, approveRecording: true })).status,
+      ).toBe(200);
+      expect(
+        playbackState(await ownedQuestionRecording(created.id, clientId)),
+      ).toBe("ready");
+      routeState.client = { id: randomUUID() };
+      expect((await ownedDelete()).status).toBe(404);
+      expect(send).not.toHaveBeenCalled();
+      routeState.client = { id: clientId };
+      expect((await ownedDelete()).status).toBe(204);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(
+        await ownedQuestionRecording(created.id, clientId),
+      ).toBeUndefined();
+    } finally {
+      send.mockRestore();
+      routeState.client = null;
+    }
   });
 
   it.each([false, true])(
