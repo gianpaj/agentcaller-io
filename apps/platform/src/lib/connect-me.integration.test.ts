@@ -145,7 +145,7 @@ run("connect ledger with PostgreSQL locks", () => {
       status: "authorized",
     });
   });
-  it("grants one worker permission and keeps audio private until upload and approval", async () => {
+  async function createQuestionCall() {
     const question = "What are your hours?";
     vi.stubEnv("OPERATOR_QUESTION_CALLS_ENABLED", "true");
     vi.stubEnv("OPERATOR_QUESTION_RECORDING_ENABLED", "true");
@@ -173,6 +173,26 @@ run("connect ledger with PostgreSQL locks", () => {
         rateCardVersion: "test",
       })
       .returning();
+    return { created, job };
+  }
+
+  function configureQuestionRecording() {
+    for (const [name, value] of Object.entries({
+      LIVEKIT_URL: "https://offline.invalid",
+      LIVEKIT_API_KEY: "test",
+      LIVEKIT_API_SECRET: "test",
+      LIVEKIT_AGENT_EU: "test",
+      LIVEKIT_AGENT_US: "test",
+      R2_ACCOUNT_ID: "test",
+      R2_ACCESS_KEY_ID: "test",
+      R2_SECRET_ACCESS_KEY: "test",
+      R2_BUCKET: "test",
+    }))
+      vi.stubEnv(name, value);
+  }
+
+  it("grants one worker permission and keeps audio private until upload and approval", async () => {
+    const { created, job } = await createQuestionCall();
     const [job] = await db
       .insert(operatorQuestionCalls)
       .values({
@@ -214,18 +234,7 @@ run("connect ledger with PostgreSQL locks", () => {
         .update(calls)
         .set({ state: "in_progress" })
         .where(eq(calls.id, created.id));
-      for (const [name, value] of Object.entries({
-        LIVEKIT_URL: "https://offline.invalid",
-        LIVEKIT_API_KEY: "test",
-        LIVEKIT_API_SECRET: "test",
-        LIVEKIT_AGENT_EU: "test",
-        LIVEKIT_AGENT_US: "test",
-        R2_ACCOUNT_ID: "test",
-        R2_ACCESS_KEY_ID: "test",
-        R2_SECRET_ACCESS_KEY: "test",
-        R2_BUCKET: "test",
-      }))
-        vi.stubEnv(name, value);
+      configureQuestionRecording();
       expect(await recordQuestionConsent(created.id, consent)).toBe(true);
       expect(await recordQuestionConsent(created.id, consent)).toBe(false);
       expect(start).toHaveBeenCalledTimes(1);
@@ -261,6 +270,55 @@ run("connect ledger with PostgreSQL locks", () => {
     expect(
       playbackState(await ownedQuestionRecording(created.id, clientId)),
     ).toBe("ready");
+  });
+
+  it("stops a recorder accepted by LiveKit after the start request times out", async () => {
+    const { created, job } = await createQuestionCall();
+    configureQuestionRecording();
+    const workerId = randomUUID();
+    await grantQuestionDial(created.id, {
+      workerId,
+      dialPermitId: job.dialPermitId,
+    });
+    await db
+      .update(calls)
+      .set({ state: "in_progress" })
+      .where(eq(calls.id, created.id));
+    const recording = EgressInfo.fromJson({
+      egressId: "accepted",
+      roomName: `call_${created.id}`,
+      status: "EGRESS_ACTIVE",
+    });
+    const start = vi
+      .spyOn(EgressClient.prototype, "startEgress")
+      .mockRejectedValue(new Error("Start timed out"));
+    const list = vi
+      .spyOn(EgressClient.prototype, "listEgress")
+      .mockResolvedValue([recording]);
+    const stop = vi
+      .spyOn(EgressClient.prototype, "stopEgress")
+      .mockResolvedValue(recording);
+    try {
+      expect(
+        await recordQuestionConsent(created.id, {
+          workerId,
+          decision: "granted",
+        }),
+      ).toBe(false);
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(list).toHaveBeenCalledExactlyOnceWith({
+        roomName: recording.roomName,
+        active: true,
+      });
+      expect(stop).toHaveBeenCalledExactlyOnceWith("accepted");
+      expect((await ownedQuestionRecording(created.id, clientId)).consent).toBe(
+        "withdrawn",
+      );
+    } finally {
+      start.mockRestore();
+      list.mockRestore();
+      stop.mockRestore();
+    }
   });
 
   async function start(at = now) {

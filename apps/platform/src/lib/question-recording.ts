@@ -36,38 +36,58 @@ export function questionEgressClient() {
   });
 }
 
+async function withdrawQuestionRecording(
+  callId: string,
+  workerId: string,
+  start?: { egressId?: string },
+) {
+  const [withdrawn] = await database()
+    .update(operatorQuestionCalls)
+    .set({ consent: "withdrawn", consentAt: new Date() })
+    .where(
+      and(
+        eq(operatorQuestionCalls.callId, callId),
+        eq(operatorQuestionCalls.workerId, workerId),
+        or(
+          isNull(operatorQuestionCalls.consent),
+          eq(operatorQuestionCalls.consent, "granted"),
+        ),
+      ),
+    )
+    .returning();
+  if (withdrawn?.recordingReadyAt) {
+    await removeQuestionRecording(callId);
+    return;
+  }
+
+  const egressId = withdrawn?.egressId || start?.egressId;
+  if (!egressId && !start) return;
+  const roomName = roomNameForCall(callId);
+  try {
+    const client = questionEgressClient();
+    if (egressId) {
+      await client.stopEgress(egressId);
+      return;
+    }
+    const active = await client.listEgress({ roomName, active: true });
+    if (active.length) {
+      await Promise.all(active.map((job) => client.stopEgress(job.egressId)));
+      return;
+    }
+  } catch {
+    console.warn("Question recorder stop unconfirmed", { callId });
+  }
+  // An unconfirmed start can still attach to the room after the lookup.
+  await stopCall(roomName);
+}
+
 export async function recordQuestionConsent(
   callId: string,
   request: z.infer<typeof questionCallRecordingRequestSchema>,
 ) {
   const { decision, workerId } = request;
   if (decision === "withdrawn") {
-    const [withdrawn] = await database()
-      .update(operatorQuestionCalls)
-      .set({
-        consent: "withdrawn",
-        consentAt: new Date(),
-      })
-      .where(
-        and(
-          eq(operatorQuestionCalls.callId, callId),
-          eq(operatorQuestionCalls.workerId, workerId),
-          or(
-            isNull(operatorQuestionCalls.consent),
-            eq(operatorQuestionCalls.consent, "granted"),
-          ),
-        ),
-      )
-      .returning();
-    if (withdrawn?.egressId) {
-      try {
-        await questionEgressClient().stopEgress(withdrawn.egressId);
-      } catch {
-        if (!withdrawn.recordingReadyAt)
-          await stopCall(roomNameForCall(callId));
-      }
-    }
-    if (withdrawn?.recordingReadyAt) await removeQuestionRecording(callId);
+    await withdrawQuestionRecording(callId, workerId);
     return false;
   }
 
@@ -96,50 +116,52 @@ export async function recordQuestionConsent(
     .returning({ id: operatorQuestionCalls.callId });
   if (!claimed || decision !== "granted") return false;
 
+  let start: { egressId?: string } | undefined;
   try {
     const r2 = getR2Env();
     const [, signingKey] = liveKitCredentials();
     const client = questionEgressClient();
-    const started = await client.startEgress(
-      new StartEgressRequest({
-        roomName: roomNameForCall(callId),
-        source: {
-          case: "template",
-          value: new TemplateSource({ audioOnly: true }),
-        },
-        outputs: [
-          new Output({
-            config: {
-              case: "file",
-              value: new FileOutput({
-                filepath: questionRecordingKey(callId),
-                fileType: EncodedFileType.MP3,
-                disableManifest: true,
-              }),
-            },
-          }),
-        ],
-        storage: new StorageConfig({
-          provider: {
-            case: "s3",
-            value: new S3Upload({
-              accessKey: r2.R2_ACCESS_KEY_ID,
-              secret: r2.R2_SECRET_ACCESS_KEY,
-              endpoint: r2Endpoint(r2),
-              bucket: r2.R2_BUCKET,
-              region: "auto",
-              forcePathStyle: true,
+    const request = new StartEgressRequest({
+      roomName: roomNameForCall(callId),
+      source: {
+        case: "template",
+        value: new TemplateSource({ audioOnly: true }),
+      },
+      outputs: [
+        new Output({
+          config: {
+            case: "file",
+            value: new FileOutput({
+              filepath: questionRecordingKey(callId),
+              fileType: EncodedFileType.MP3,
+              disableManifest: true,
             }),
           },
         }),
-        webhooks: [
-          new WebhookConfig({
-            url: new URL("/api/internal/questions/egress", getAppOrigin()).href,
-            signingKey,
+      ],
+      storage: new StorageConfig({
+        provider: {
+          case: "s3",
+          value: new S3Upload({
+            accessKey: r2.R2_ACCESS_KEY_ID,
+            secret: r2.R2_SECRET_ACCESS_KEY,
+            endpoint: r2Endpoint(r2),
+            bucket: r2.R2_BUCKET,
+            region: "auto",
+            forcePathStyle: true,
           }),
-        ],
+        },
       }),
-    );
+      webhooks: [
+        new WebhookConfig({
+          url: new URL("/api/internal/questions/egress", getAppOrigin()).href,
+          signingKey,
+        }),
+      ],
+    });
+    start = {};
+    const started = await client.startEgress(request);
+    start.egressId = started.egressId;
     const [saved] = await database()
       .update(operatorQuestionCalls)
       .set({ egressId: started.egressId })
@@ -166,11 +188,10 @@ export async function recordQuestionConsent(
         if (current?.status !== EgressStatus.EGRESS_STARTING) break;
       }
     }
-    await client.stopEgress(started.egressId).catch(() => undefined);
   } catch {
     console.warn("Question recording start unconfirmed", { callId });
   }
-  await recordQuestionConsent(callId, { workerId, decision: "withdrawn" });
+  await withdrawQuestionRecording(callId, workerId, start);
   return false;
 }
 
