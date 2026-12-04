@@ -29,8 +29,11 @@ calls. It removes the call, its request details, outcome, transcript, lifecycle
 events and pending webhook deliveries. An x402 settlement receipt is kept for
 reconciliation, with its link to the call removed.
 
-Deletion does not reach the voice provider (LiveKit) or the phone carrier, and
-does not recall webhooks already delivered to your endpoint.
+For an operator question call, deletion also removes the recording. The
+request returns `409` while the call is active.
+
+Voice provider and phone carrier records follow their own retention policies.
+Previously delivered webhooks remain with the recipient.
 
 `connect_me` calls cannot be deleted yet. The request returns `409` until
 provider cleanup and payment reconciliation are in place. AgentCaller keeps

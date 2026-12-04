@@ -13,10 +13,10 @@ cross-region round trip on each call. Change both together if Supabase moves.
 
 ## Scheduled drains
 
-`apps/platform/vercel.json` runs three Vercel Cron jobs every minute:
-`/api/internal/connect/drain`, `/api/internal/billing/drain` and
-`/api/internal/webhooks/drain`. Each accepts `GET` (Vercel Cron) or `POST`;
-both require `Authorization: Bearer $CRON_SECRET`, which Vercel Cron sends when
+`apps/platform/vercel.json` runs the connect, billing, webhooks, and questions
+drains every minute. All four accept `GET` from Vercel Cron. The connect,
+billing, and webhooks drains also accept `POST`.
+All requests require `Authorization: Bearer $CRON_SECRET`, which Vercel Cron sends when
 `CRON_SECRET` is set on the project. The connect drain is designed for a
 30-second interval; one minute is the Vercel Cron minimum. Local development is
 covered in the README.
@@ -238,9 +238,11 @@ metadata and omit instructions, speech and tool payloads.
 
 ## Operator-funded testing
 
-The platform pays Telnyx, LiveKit and inference charges. `not_required` means no
-customer x402 settlement, not a free call. All destination, window, duration,
-retry and spend controls still apply. This mode supports only `connect_me`.
+The platform pays Telnyx, LiveKit and inference charges. Calls with
+`not_required` skip customer x402 settlement. The steps below cover
+`connect_me`, including its destination, window, duration, retry and spend
+controls. See [Operator question tests](#operator-question-tests) for the
+separate one-question pilot.
 
 1. Apply every migration in timestamp order. Commit
    `20260918200000_operator_payment_state.sql` before applying the following
