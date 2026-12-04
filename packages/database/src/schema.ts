@@ -318,6 +318,9 @@ export const operatorQuestionCalls = pgTable(
     egressId: text("egress_id"),
     recordingReadyAt: timestamp("recording_ready_at", { withTimezone: true }),
     recordingApproved: boolean("recording_approved").notNull().default(false),
+    recordingCheckedAt: timestamp("recording_checked_at", {
+      withTimezone: true,
+    }),
     recordingDeletedAt: timestamp("recording_deleted_at", {
       withTimezone: true,
     }),

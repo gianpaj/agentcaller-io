@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { S3Client } from "@aws-sdk/client-s3";
 import {
   afterAll,
   beforeAll,
@@ -44,6 +45,7 @@ import {
 } from "./question-recording";
 import { EgressClient, EgressInfo } from "livekit-server-sdk";
 import { ownedQuestionRecording, playbackState } from "./question-playback";
+import { drainQuestionCalls } from "./question-drain";
 import { submitCall } from "./submit-call";
 
 // This suite owns a disposable database, never DATABASE_URL or a Supabase project.
@@ -94,6 +96,7 @@ run("connect ledger with PostgreSQL locks", () => {
       "20261018120100_stripe_postpaid_billing.sql",
       "20261201130000_connect_me_ireland.sql",
       "20261203120000_operator_question_calls.sql",
+      "20261204120000_question_recording_retry.sql",
     ])
       await client.unsafe(
         readFileSync(
@@ -173,6 +176,13 @@ run("connect ledger with PostgreSQL locks", () => {
         rateCardVersion: "test",
       })
       .returning();
+    const [job] = await db
+      .insert(operatorQuestionCalls)
+      .values({
+        callId: created.id,
+        dialExpiresAt: new Date(now.getTime() + 120_000),
+      })
+      .returning();
     return { created, job };
   }
 
@@ -193,13 +203,6 @@ run("connect ledger with PostgreSQL locks", () => {
 
   it("grants one worker permission and keeps audio private until upload and approval", async () => {
     const { created, job } = await createQuestionCall();
-    const [job] = await db
-      .insert(operatorQuestionCalls)
-      .values({
-        callId: created.id,
-        dialExpiresAt: new Date(now.getTime() + 120_000),
-      })
-      .returning();
     const workers = [randomUUID(), randomUUID()];
     const decisions = await Promise.all(
       workers.map((workerId) =>
@@ -318,6 +321,65 @@ run("connect ledger with PostgreSQL locks", () => {
       start.mockRestore();
       list.mockRestore();
       stop.mockRestore();
+    }
+  });
+
+  it("drains newer recordings after a full batch fails and clears failed Egress", async () => {
+    configureQuestionRecording();
+    const time = new Date().getTime();
+    const readyForDrain = [];
+    for (let index = 0; index < 11; index++) {
+      const { created } = await createQuestionCall();
+      await db
+        .update(calls)
+        .set({ state: "completed", endedAt: new Date(time - 360_000) })
+        .where(eq(calls.id, created.id));
+      await db
+        .update(operatorQuestionCalls)
+        .set({
+          consent: "granted",
+          recordingApproved: true,
+          recordingExpiresAt: new Date(time + 600_000 + index),
+          egressId: `egress-${index}`,
+        })
+        .where(eq(operatorQuestionCalls.callId, created.id));
+      readyForDrain.push(created.id);
+    }
+
+    const failed = EgressInfo.fromJson({
+      egressId: "egress-10",
+      roomName: `call_${readyForDrain[10]}`,
+      status: "EGRESS_FAILED",
+    });
+    const list = vi
+      .spyOn(EgressClient.prototype, "listEgress")
+      .mockImplementation(async (options: unknown) => {
+        if (
+          options &&
+          typeof options === "object" &&
+          "egressId" in options &&
+          options.egressId === failed.egressId
+        )
+          return [failed];
+        throw new Error("Egress unavailable");
+      });
+    const send = vi.spyOn(S3Client.prototype, "send").mockResolvedValue();
+    try {
+      await drainQuestionCalls();
+      expect(list).toHaveBeenCalledTimes(10);
+      expect(list).not.toHaveBeenCalledWith({ egressId: failed.egressId });
+      await drainQuestionCalls();
+      expect(list).toHaveBeenCalledTimes(11);
+      expect(list).toHaveBeenLastCalledWith({ egressId: failed.egressId });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(
+        playbackState(
+          await ownedQuestionRecording(readyForDrain[10], clientId),
+        ),
+      ).toBe("unavailable");
+    } finally {
+      list.mockRestore();
+      send.mockRestore();
     }
   });
 

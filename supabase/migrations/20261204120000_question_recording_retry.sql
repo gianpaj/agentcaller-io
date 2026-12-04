@@ -1,0 +1,1 @@
+alter table operator_question_calls add column recording_checked_at timestamptz;

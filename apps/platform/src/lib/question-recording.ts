@@ -208,7 +208,7 @@ export async function finishQuestionRecording(
     event.status !== EgressStatus.EGRESS_COMPLETE ||
     event.backupStorageUsed
   )
-    return;
+    return false;
 
   const [ready] = await database()
     .update(operatorQuestionCalls)
@@ -239,6 +239,7 @@ export async function finishQuestionRecording(
     )
       await removeQuestionRecording(callId);
   }
+  return Boolean(ready);
 }
 
 export async function removeQuestionRecording(callId: string) {
