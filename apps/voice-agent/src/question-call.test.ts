@@ -6,6 +6,7 @@ import { operatorQuestion } from "./question-call.js";
 import { questionRequest } from "./platform.js";
 import { playFixedSpeech } from "./disclosure.js";
 
+const amd = vi.hoisted(() => ({ execute: vi.fn(), aclose: vi.fn() }));
 vi.mock("@livekit/agents", () => ({
   llm: { tool: (options: unknown) => options },
   voice: {
@@ -15,6 +16,10 @@ vi.mock("@livekit/agents", () => ({
       get instructions() {
         return this.options.instructions;
       }
+    },
+    AMD: class {
+      execute = amd.execute;
+      aclose = amd.aclose;
     },
   },
 }));
@@ -33,6 +38,20 @@ it.each([
     digit: "1",
     decision: "granted",
     approved: true,
+  },
+  {
+    language: "es",
+    notice: "pulse 1",
+    digit: "1",
+    decision: "granted",
+    approved: true,
+  },
+  {
+    language: "en",
+    notice: "press 1",
+    digit: "2",
+    decision: "declined",
+    approved: false,
   },
   {
     language: "es",
@@ -122,5 +141,36 @@ it.each([
       });
     }
     question.close();
+  },
+);
+
+it.each([
+  { category: "human", isMachine: false, allowed: true },
+  { category: "uncertain", isMachine: false, allowed: true },
+  { category: "machine-ivr", isMachine: true, allowed: false },
+  { category: "machine-vm", isMachine: true, allowed: false },
+  { category: "machine-unavailable", isMachine: true, allowed: false },
+])(
+  "handles the $category verdict",
+  async ({ category, isMachine, allowed }) => {
+    amd.execute.mockResolvedValue({ category, isMachine });
+    const question = operatorQuestion(
+      { room: new EventEmitter() } as unknown as JobContext,
+      "test-call",
+      "test-worker",
+      {
+        destination: "+34911000000",
+        destinationCountry: "ES",
+        language: "es",
+        maxDurationSeconds: 120,
+        maxAmountUsd: 1,
+        task: { type: "information", questions: ["¿Cuál es su horario?"] },
+      },
+      false,
+    );
+    expect(await question.canAskQuestion({} as voice.AgentSession)).toBe(
+      allowed,
+    );
+    expect(amd.aclose).toHaveBeenCalledTimes(1);
   },
 );

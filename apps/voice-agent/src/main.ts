@@ -249,6 +249,19 @@ export default defineAgent({
 
     let stage = "dial";
     try {
+      let canAskQuestion: Promise<boolean> | undefined;
+      if (question) {
+        stage = "session_start";
+        roomIO.start();
+        await session.start({ agent, record: false });
+        canAskQuestion = question.canAskQuestion(session).catch(() => {
+          console.warn("Question answering-machine detection failed", {
+            callId,
+          });
+          return false;
+        });
+      }
+      stage = "dial";
       if (questionDial && Date.parse(questionDial.expiresAt) <= Date.now()) {
         await reportTerminal("call.failed", { reason: "dial_permit_expired" });
         ctx.shutdown("dial_permit_expired");
@@ -272,16 +285,24 @@ export default defineAgent({
         },
       );
       startedAt = Date.now();
-      stage = "session_start";
-      roomIO.start();
-      await session.start({ agent, record: false });
+      if (!question) {
+        stage = "session_start";
+        roomIO.start();
+        await session.start({ agent, record: false });
+      }
       const inProgress = await reportEvent(callId, {
         type: "call.in_progress",
         ...(question ? { question: { workerId: workerId! } } : {}),
       });
-      if (question && (!inProgress || !(await question.checkHuman(session)))) {
-        if (!inProgress) ctx.shutdown("question_cancelled");
-        return;
+      if (canAskQuestion) {
+        if (!inProgress) {
+          ctx.shutdown("question_cancelled");
+          return;
+        }
+        if (!(await canAskQuestion) || disconnected.signal.aborted) {
+          ctx.shutdown("question_unreachable");
+          return;
+        }
       }
       stage = "disclosure";
       await playDisclosure(session, metadata.input.language);

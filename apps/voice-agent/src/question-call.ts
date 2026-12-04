@@ -97,19 +97,15 @@ export function operatorQuestion(
 
   return {
     agent,
-    async checkHuman(session: voice.AgentSession) {
+    async canAskQuestion(session: voice.AgentSession) {
       const amd = new voice.AMD(session, {
         participantIdentity,
         detectionTimeoutMs: 8_000,
+        waitUntilFinished: false,
       });
       try {
         const response = await amd.execute();
-        if (response.category !== "human") {
-          answer = { status: "unreachable" };
-          ctx.shutdown("question_unreachable");
-          return false;
-        }
-        return true;
+        return !response.isMachine;
       } finally {
         await amd.aclose();
       }
