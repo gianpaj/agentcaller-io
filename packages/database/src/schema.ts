@@ -299,21 +299,36 @@ export const calls = pgTable(
   ],
 );
 
-export const operatorQuestionCalls = pgTable("operator_question_calls", {
-  callId: uuid("call_id")
-    .primaryKey()
-    .references(() => calls.id, { onDelete: "cascade" }),
-  dialPermitId: uuid("dial_permit_id").notNull().defaultRandom(),
-  dialExpiresAt: timestamp("dial_expires_at", { withTimezone: true }).notNull(),
-  workerId: uuid("worker_id"),
-  consent: text("consent").$type<"granted" | "declined" | "withdrawn">(),
-  consentAt: timestamp("consent_at", { withTimezone: true }),
-  recordingExpiresAt: timestamp("recording_expires_at", { withTimezone: true }),
-  egressId: text("egress_id"),
-  recordingReadyAt: timestamp("recording_ready_at", { withTimezone: true }),
-  recordingApproved: boolean("recording_approved").notNull().default(false),
-  recordingDeletedAt: timestamp("recording_deleted_at", { withTimezone: true }),
-});
+export const operatorQuestionCalls = pgTable(
+  "operator_question_calls",
+  {
+    callId: uuid("call_id")
+      .primaryKey()
+      .references(() => calls.id, { onDelete: "cascade" }),
+    dialPermitId: uuid("dial_permit_id").notNull().defaultRandom(),
+    dialExpiresAt: timestamp("dial_expires_at", {
+      withTimezone: true,
+    }).notNull(),
+    workerId: uuid("worker_id"),
+    consent: text("consent").$type<"granted" | "declined" | "withdrawn">(),
+    consentAt: timestamp("consent_at", { withTimezone: true }),
+    recordingExpiresAt: timestamp("recording_expires_at", {
+      withTimezone: true,
+    }),
+    egressId: text("egress_id"),
+    recordingReadyAt: timestamp("recording_ready_at", { withTimezone: true }),
+    recordingApproved: boolean("recording_approved").notNull().default(false),
+    recordingDeletedAt: timestamp("recording_deleted_at", {
+      withTimezone: true,
+    }),
+  },
+  (table) => [
+    check(
+      "operator_question_calls_consent_check",
+      sql`${table.consent} in ('granted', 'declined', 'withdrawn')`,
+    ),
+  ],
+).enableRLS();
 
 export const callEvents = pgTable(
   "call_events",
