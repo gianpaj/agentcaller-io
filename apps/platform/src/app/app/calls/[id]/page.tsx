@@ -9,6 +9,8 @@ import {
   outcomeReason,
   redialBlock,
 } from "@/lib/call-display";
+import { questionCallAnswerSchema } from "@agentcaller/contracts";
+import { ownedQuestionRecording, playbackState } from "@/lib/question-playback";
 import { ApiError } from "@/lib/auth";
 import { LiveProgress } from "../../live-progress";
 import { PortalLink } from "../../portal-link";
@@ -34,6 +36,19 @@ export default async function CallDetail({
     maxAttempts?: number;
   };
   const reason = outcomeReason(call.outcome);
+  const operatorQuestion =
+    profile.isOperator &&
+    call.fundingSource === "operator" &&
+    task.type === "information";
+  const recording = operatorQuestion
+    ? await ownedQuestionRecording(call.id, profile.id)
+    : undefined;
+  const recordingState = playbackState(recording);
+  const answer =
+    recording &&
+    questionCallAnswerSchema.safeParse(
+      (call.outcome as { answer?: unknown } | null)?.answer,
+    );
   return (
     <>
       <PortalLink
@@ -150,6 +165,40 @@ export default async function CallDetail({
             )}
           </div>
         </section>
+        {recording && (
+          <section
+            id="recording"
+            aria-labelledby="recording-title"
+            className="space-y-3"
+          >
+            <h2
+              id="recording-title"
+              className="text-xl font-semibold tracking-tight"
+            >
+              Recording
+            </h2>
+            {answer && answer.success && answer.data.status === "answered" && (
+              <p>{answer.data.answer}</p>
+            )}
+            {recordingState === "ready" ? (
+              <audio
+                className="w-full"
+                aria-label="Call recording"
+                controls
+                preload="none"
+                src={`/app/calls/${call.id}/recording`}
+              />
+            ) : (
+              <p className="text-sm text-(--muted)">
+                {recordingState === "processing"
+                  ? "Recording is processing. Refresh to check again."
+                  : recordingState === "expired"
+                    ? "Recording expired."
+                    : "Recording unavailable."}
+              </p>
+            )}
+          </section>
+        )}
         <section aria-labelledby="attempts-title">
           <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-(--line) pb-4">
             <h2

@@ -10,11 +10,12 @@ import {
   clientProfiles,
   callAttempts,
   callLegs,
+  operatorQuestionCalls,
 } from "@agentcaller/database";
 import { and, eq, exists, gte, isNull } from "drizzle-orm";
 import { ApiError } from "@/lib/auth";
 import { database } from "@/lib/database";
-import { dispatchCall } from "@/lib/livekit";
+import { dispatchCall, dispatchOperatorQuestion } from "@/lib/livekit";
 import { errorResponse } from "@/lib/http";
 import {
   paymentRequiredResponse,
@@ -81,6 +82,8 @@ export async function submitCall(
       throw new ApiError(422, "Unsupported funding mode");
     const operatorFunded = fundingHeader === "operator";
     if (operatorFunded) authorizeOperatorInput(client, input);
+    const operatorQuestion =
+      operatorFunded && input.task.type === "information";
     const blocker = operatorFunded
       ? null
       : connectPaymentBlocker(input.task.type);
@@ -169,6 +172,17 @@ export async function submitCall(
         "Spend cap must cover every attempt at both legs' duration limits",
       );
 
+    if (
+      operatorQuestion &&
+      rate.connectionFeeMicros +
+        Math.ceil(input.maxDurationSeconds / 60) * rate.startedMinuteFeeMicros >
+        maxAmountMicros
+    )
+      throw new ApiError(
+        422,
+        "Spend cap must cover the full question call duration",
+      );
+
     if (!operatorFunded && !request.headers.get("payment-signature"))
       return paymentRequiredResponse(maxAmountMicros);
     const paymentPayload = operatorFunded
@@ -183,9 +197,10 @@ export async function submitCall(
 
     // Persist funding authorization with the job before any dispatch.
     let call: typeof calls.$inferSelect;
+    let questionPermit: string | undefined;
     try {
       call = await database().transaction(async (tx) => {
-        if (input.task.type === "connect_me") {
+        if (input.task.type === "connect_me" || operatorQuestion) {
           const [lockedClient] = await tx
             .select()
             .from(clientProfiles)
@@ -312,6 +327,16 @@ export async function submitCall(
           })
           .returning();
         if (!created) throw new ApiError(500, "Call could not be created");
+        if (operatorQuestion) {
+          const [permit] = await tx
+            .insert(operatorQuestionCalls)
+            .values({
+              callId: created.id,
+              dialExpiresAt: new Date(Date.now() + 120_000),
+            })
+            .returning({ id: operatorQuestionCalls.dialPermitId });
+          questionPermit = permit.id;
+        }
         if (input.task.type === "connect_me" && callbackRate) {
           const snapshot = (r: typeof rate) => ({
             connectionFeeMicros: r.connectionFeeMicros,
@@ -369,6 +394,20 @@ export async function submitCall(
 
     if (input.task.type === "connect_me")
       return Response.json({ data: call }, { status: 202 });
+
+    if (operatorQuestion) {
+      if (questionPermit) {
+        try {
+          await dispatchOperatorQuestion(call.id, questionPermit);
+        } catch {
+          // A lost response can still mean the job was dispatched. Let the permit expire.
+          console.warn("Question dispatch response unavailable", {
+            callId: call.id,
+          });
+        }
+      }
+      return Response.json({ data: call }, { status: 202 });
+    }
 
     try {
       const roomName = await dispatchCall(call, input);

@@ -6,6 +6,7 @@ import {
 import {
   connectDispatchSchema,
   taskDispatchSchema,
+  questionCallDispatchSchema,
   type CreateCallInput,
 } from "@agentcaller/contracts";
 import { getLiveKitEnv } from "./env";
@@ -13,7 +14,7 @@ import { getLiveKitEnv } from "./env";
 let dispatchClient: AgentDispatchClient | undefined;
 let roomClient: RoomServiceClient | undefined;
 
-function credentials() {
+export function liveKitCredentials() {
   const env = getLiveKitEnv();
   return [
     env.LIVEKIT_URL,
@@ -43,7 +44,7 @@ export async function dispatchCall(
     fundingSource: call.fundingSource,
   });
   if (!dispatchClient)
-    dispatchClient = new AgentDispatchClient(...credentials());
+    dispatchClient = new AgentDispatchClient(...liveKitCredentials());
   await dispatchClient.createDispatch(roomName, agentName, {
     metadata: JSON.stringify(metadata),
   });
@@ -56,7 +57,7 @@ export async function dispatchCall(
  * any leg we fail to close here.
  */
 export async function stopCall(roomName: string) {
-  if (!roomClient) roomClient = new RoomServiceClient(...credentials());
+  if (!roomClient) roomClient = new RoomServiceClient(...liveKitCredentials());
   try {
     await roomClient.deleteRoom(roomName);
   } catch (error) {
@@ -85,8 +86,27 @@ export async function dispatchConnectAttempt(
     fundingSource,
   });
   if (!dispatchClient)
-    dispatchClient = new AgentDispatchClient(...credentials());
+    dispatchClient = new AgentDispatchClient(...liveKitCredentials());
   await dispatchClient.createDispatch(room, getLiveKitEnv().LIVEKIT_AGENT_EU, {
     metadata: JSON.stringify(metadata),
   });
+}
+
+export async function dispatchOperatorQuestion(
+  callId: string,
+  dialPermitId: string,
+) {
+  const metadata = questionCallDispatchSchema.parse({
+    kind: "outbound_question",
+    callId,
+    dialPermitId,
+  });
+  dispatchClient ??= new AgentDispatchClient(...liveKitCredentials());
+  await dispatchClient.createDispatch(
+    roomNameForCall(callId),
+    getLiveKitEnv().LIVEKIT_AGENT_EU,
+    {
+      metadata: JSON.stringify(metadata),
+    },
+  );
 }

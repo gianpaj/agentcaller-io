@@ -3,7 +3,7 @@ import { RoomEvent } from "@livekit/rtc-node";
 import { EventEmitter } from "node:events";
 import { afterEach, expect, it, vi } from "vitest";
 import worker from "./main.js";
-import { reportEvent } from "./platform.js";
+import { questionRequest, reportEvent } from "./platform.js";
 
 const mocks = vi.hoisted(() => ({
   connectLiveKit: vi.fn(),
@@ -21,17 +21,24 @@ const mocks = vi.hoisted(() => ({
   roomOptions: vi.fn(),
   startIO: vi.fn(),
   closeIO: vi.fn(async () => {}),
+  dial: vi.fn(),
+  detectAnswer: vi.fn(),
 }));
 
 vi.mock("@livekit/agents", () => ({
   defineAgent: (agent: unknown) => agent,
   log: () => mocks.logger,
+  llm: { tool: (options: unknown) => options },
   inference: {
     STT: mocks.stt,
     LLM: vi.fn(class {}),
     TTS: vi.fn(class {}),
   },
   voice: {
+    AMD: class {
+      execute = mocks.detectAnswer;
+      async aclose() {}
+    },
     Agent: class {
       constructor(public options: unknown) {}
     },
@@ -59,20 +66,24 @@ vi.mock("@livekit/agents", () => ({
 vi.mock("livekit-server-sdk", () => ({
   SipCallError: class extends Error {},
   SipClient: class {
-    async createSipParticipant() {}
+    createSipParticipant = mocks.dial;
   },
   RoomServiceClient: class {
     deleteRoom = mocks.deleteRoom;
   },
 }));
 vi.mock("@livekit/rtc-node", () => ({
-  RoomEvent: { ParticipantDisconnected: "participantDisconnected" },
+  RoomEvent: {
+    ParticipantDisconnected: "participantDisconnected",
+    DtmfReceived: "dtmfReceived",
+  },
 }));
 
 vi.mock("./connect-livekit.js", () => ({
   connectLiveKit: mocks.connectLiveKit,
 }));
 vi.mock("./platform.js", () => ({
+  questionRequest: vi.fn(),
   reportEvent: vi.fn().mockResolvedValue(true),
 }));
 
@@ -282,6 +293,59 @@ it("reports a recipient hangup during disclosure as a completed call", async () 
   expect(
     vi.mocked(reportEvent).mock.calls.map(([, event]) => event.type),
   ).toEqual(["call.dialing", "call.in_progress", "call.completed"]);
+});
+
+function questionJob(expiresAt: string) {
+  const ctx = directCall("es");
+  const { callId, input } = JSON.parse(ctx.job.metadata);
+  ctx.job.metadata = JSON.stringify({
+    kind: "outbound_question",
+    callId,
+    dialPermitId: clientId,
+  });
+  ctx.room.name = `call_${callId}`;
+  vi.mocked(questionRequest).mockResolvedValueOnce({
+    granted: true,
+    clientId,
+    expiresAt,
+    region: "us",
+    input,
+  });
+  return { ...ctx, shutdown: vi.fn() };
+}
+
+it("shuts down an expired question job before it dials", async () => {
+  const ctx = questionJob(new Date(Date.now() - 1_000).toISOString());
+  mocks.detectAnswer.mockResolvedValueOnce({ isMachine: false });
+  await worker.entry(ctx as unknown as JobContext);
+  expect(mocks.dial).not.toHaveBeenCalled();
+  expect(ctx.shutdown).toHaveBeenCalledExactlyOnceWith("dial_permit_expired");
+});
+
+it("starts detection before dialing and retries if the SIP leg was slow to publish audio", async () => {
+  const ctx = questionJob(new Date(Date.now() + 60_000).toISOString());
+  mocks.detectAnswer
+    .mockResolvedValueOnce({ reason: "participant_missing", isMachine: false })
+    .mockResolvedValueOnce({ reason: "no_speech_timeout", isMachine: false });
+  mocks.say.mockReturnValue({
+    interrupted: false,
+    exception: () => undefined,
+    waitForPlayout: async () => {},
+  });
+  mocks.audioPlayout.mockResolvedValue({
+    playbackPosition: 2,
+    interrupted: false,
+  });
+  await worker.entry(ctx as unknown as JobContext);
+  expect(mocks.detectAnswer).toHaveBeenCalledTimes(2);
+  const [beforeDial, afterDial] = mocks.detectAnswer.mock.invocationCallOrder;
+  expect(beforeDial).toBeLessThan(mocks.dial.mock.invocationCallOrder[0]);
+  expect(afterDial).toBeGreaterThan(mocks.dial.mock.invocationCallOrder[0]);
+  expect(mocks.say).toHaveBeenCalledWith(
+    "Hola, soy un asistente de inteligencia artificial de AgentCaller.",
+    expect.anything(),
+  );
+  expect(ctx.shutdown).not.toHaveBeenCalled();
 });
 
 it.each([

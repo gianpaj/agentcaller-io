@@ -1,4 +1,9 @@
-import { callEvents, calls } from "@agentcaller/database";
+import { questionCallReportSchema } from "@agentcaller/contracts";
+import {
+  callEvents,
+  calls,
+  operatorQuestionCalls,
+} from "@agentcaller/database";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, timingSafeCompare } from "@/lib/auth";
@@ -25,6 +30,7 @@ const eventSchema = z.object({
   outcome: z.record(z.string(), z.unknown()).optional(),
   recordingKey: z.string().min(1).max(300).optional(),
   recordingConsent: z.boolean().optional(),
+  question: questionCallReportSchema.optional(),
 });
 
 type CallRow = typeof calls.$inferSelect;
@@ -63,6 +69,42 @@ export async function POST(
     if (isTerminal(call.state))
       return Response.json({ data: call, ignored: "call is already terminal" });
 
+    const operatorQuestion =
+      call.fundingSource === "operator" &&
+      (call.task as { type?: string }).type === "information";
+    if (operatorQuestion) {
+      const [job] = await database()
+        .select({ workerId: operatorQuestionCalls.workerId })
+        .from(operatorQuestionCalls)
+        .where(eq(operatorQuestionCalls.callId, id));
+      if (
+        !job?.workerId ||
+        event.question?.workerId !== job.workerId ||
+        event.recordingKey ||
+        event.recordingConsent !== undefined ||
+        event.type === "call.dialing" ||
+        (event.type === "call.in_progress" &&
+          call.state !== "dialing" &&
+          call.state !== "in_progress")
+      )
+        throw new ApiError(
+          409,
+          "Question event does not match the authorized worker",
+        );
+      if (event.type === "call.in_progress" && call.state === "in_progress")
+        return Response.json({ data: call });
+      if (event.type === "call.completed" && !event.question.answer)
+        throw new ApiError(
+          422,
+          "Question completion requires a structured answer",
+        );
+    } else if (event.question) {
+      throw new ApiError(
+        409,
+        "Question events require an operator question call",
+      );
+    }
+
     const state = event.type.replace("call.", "") as CallRow["state"];
     const terminal = isTerminal(state);
 
@@ -73,19 +115,40 @@ export async function POST(
       throw new ApiError(422, "Recording key is outside this call's prefix");
     }
 
-    const [updated] = await database()
-      .update(calls)
-      .set({
-        state,
-        outcome: event.outcome ?? call.outcome,
-        recordingKey: event.recordingKey ?? call.recordingKey,
-        recordingConsent: event.recordingConsent ?? call.recordingConsent,
-        ...(terminal ? { endedAt: new Date() } : {}),
-        updatedAt: new Date(),
-      })
-      // Re-check the state we read: a concurrent event may have made the call terminal since.
-      .where(and(eq(calls.id, id), eq(calls.state, call.state)))
-      .returning();
+    const updateCall = (db: Pick<ReturnType<typeof database>, "update">) =>
+      db
+        .update(calls)
+        .set({
+          state,
+          outcome: event.question?.answer
+            ? { ...event.outcome, answer: event.question.answer }
+            : (event.outcome ?? call.outcome),
+          recordingKey: event.recordingKey ?? call.recordingKey,
+          recordingConsent: event.recordingConsent ?? call.recordingConsent,
+          ...(terminal ? { endedAt: new Date() } : {}),
+          updatedAt: new Date(),
+        })
+        // Re-check the state we read: a concurrent event may have made the call terminal since.
+        .where(and(eq(calls.id, id), eq(calls.state, call.state)))
+        .returning();
+    const [updated] =
+      event.type === "call.completed" && event.question?.approveRecording
+        ? await database().transaction(async (tx) => {
+            const rows = await updateCall(tx);
+            if (rows.length) {
+              await tx
+                .update(operatorQuestionCalls)
+                .set({ recordingApproved: true })
+                .where(
+                  and(
+                    eq(operatorQuestionCalls.callId, id),
+                    eq(operatorQuestionCalls.consent, "granted"),
+                  ),
+                );
+            }
+            return rows;
+          })
+        : await updateCall(database());
     if (!updated)
       return Response.json({
         data: call,
@@ -93,7 +156,11 @@ export async function POST(
       });
 
     // Keep the recording key on the call row only.
-    const { recordingKey: _recordingKey, ...eventPayload } = event;
+    const {
+      recordingKey: _recordingKey,
+      question: _question,
+      ...eventPayload
+    } = event;
     await database()
       .insert(callEvents)
       .values({ callId: id, type: event.type, payload: eventPayload });

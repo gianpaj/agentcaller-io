@@ -3,16 +3,17 @@ title: Retention and deletion
 description: What AgentCaller stores about a call and how to delete it.
 ---
 
-AgentCaller does not record calls. `GET /api/v1/calls/{id}/recording` returns
-`404`. The recording endpoint and fields exist for a future consent-gated
-feature.
+In the operator question-call pilot, a recipient can opt in to an audio recording.
+The call owner can play the recording for up to seven days or request a temporary
+playback URL with `GET /api/v1/calls/{id}/recording`. Calls without an available
+recording return `404`. Connect me calls have recording disabled.
 
 ## What is stored
 
 For reservation, appointment, availability and information tasks, AgentCaller
 stores the request, call status, end reason, and lifecycle events. AgentCaller
-processes speech during the call. New direct calls return no task result and
-save no transcript. If a call already has a saved transcript, read it with
+processes speech during the call. Operator question calls return a structured
+answer. Direct calls save no new transcript. If a call already has a saved transcript, read it with
 `GET /api/v1/calls/{id}/transcript`. Calls without one return `404`.
 
 `connect_me` jobs store the request, the attempts, the leg timings and the
@@ -28,8 +29,11 @@ calls. It removes the call, its request details, outcome, transcript, lifecycle
 events and pending webhook deliveries. An x402 settlement receipt is kept for
 reconciliation, with its link to the call removed.
 
-Deletion does not reach the voice provider (LiveKit) or the phone carrier, and
-does not recall webhooks already delivered to your endpoint.
+For an operator question call, deletion also removes the recording. The
+request returns `409` while the call is active.
+
+Voice provider and phone carrier records follow their own retention policies.
+Previously delivered webhooks remain with the recipient.
 
 `connect_me` calls cannot be deleted yet. The request returns `409` until
 provider cleanup and payment reconciliation are in place. AgentCaller keeps

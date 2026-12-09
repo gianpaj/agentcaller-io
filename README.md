@@ -85,6 +85,14 @@ The existing API exposes job details and cancellation; the portal shows outcomes
 and a cancel action. Job deletion is blocked pending provider cleanup and payment
 reconciliation.
 
+### Operator question calls
+
+An enabled operator can ask one approved question in English or Spanish on an
+allowlisted Spanish test line. The recipient can opt in to an audio recording.
+The owner can play consented recordings on the call page for up to seven days.
+The Langfuse trace links to the call page when the recording pilot is enabled.
+See [operator question testing](docs/operations.md#operator-question-tests).
+
 ## Repository map
 
 The active product is a pnpm/Turborepo:
@@ -132,7 +140,7 @@ The overall split is appropriate for the product:
 
 Supabase provides PostgreSQL and GitHub OAuth. LiveKit Cloud connects the worker
 to Telnyx SIP trunks and xAI inference. Coinbase's x402 facilitator is intended
-to handle Base payments. Cloudflare R2 is intended for consented recordings.
+to handle Base payments. Cloudflare R2 stores consented audio for the operator question-call pilot.
 
 Keeping call state separate from payment state is a sound choice: a call can end
 while settlement is still pending or failed. The existing idempotency key,
@@ -144,17 +152,17 @@ secrets, and webhook retry lease are also useful foundations.
 The product is technically feasible, but the current repository is a prototype
 rather than a working MVP.
 
-| Area                    | Assessment                                                                                                             |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Control plane           | Good foundation; authentication, idempotency, rate limits, state, and webhook delivery exist                           |
-| Voice path              | Worker owns dialing and waits for SIP answer; connect-me detection and handoff require live verification               |
-| Payment                 | Saved-card monthly invoicing is tested offline and disabled; x402 variable capture remains blocked                     |
-| Task result             | Blocked; the worker returns a generic end reason instead of a schema-validated result                                  |
-| Hangup                  | Connect-me deletes both LiveKit rooms on every exit, including refusal, timeout, and cancellation                      |
-| Recording and retention | Incomplete; consent capture, recording creation, redaction, and scheduled expiry are not implemented                   |
-| Deployment              | Worker deploys to LiveKit Cloud from the repository root; provider limits require live verification                    |
-| Compliance              | Requires a launch review and enforceable destination, consent, disclosure, recording, and task policies                |
-| Verification            | Offline contracts, worker/provider mocks and PostgreSQL concurrency tests exist; real PSTN scenarios remain unverified |
+| Area                    | Assessment                                                                                                                                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Control plane           | Good foundation; authentication, idempotency, rate limits, state, and webhook delivery exist                                                              |
+| Voice path              | Worker owns dialing and waits for SIP answer; connect-me detection and handoff require live verification                                                  |
+| Payment                 | Saved-card monthly invoicing is tested offline and disabled; x402 variable capture remains blocked                                                        |
+| Task result             | Operator question calls return a structured answer. Other direct tasks return a generic end reason.                                                       |
+| Hangup                  | Connect-me deletes both LiveKit rooms on every exit, including refusal, timeout, and cancellation                                                         |
+| Recording and retention | The disabled-by-default operator question pilot supports consent, private audio and seven-day expiry. Hosted recording and playback require verification. |
+| Deployment              | Worker deploys to LiveKit Cloud from the repository root; provider limits require live verification                                                       |
+| Compliance              | Requires a launch review and enforceable destination, consent, disclosure, recording, and task policies                                                   |
+| Verification            | Offline contracts, worker/provider mocks and PostgreSQL concurrency tests exist; real PSTN scenarios remain unverified                                    |
 
 Remote MCP supports protected-resource discovery, human tool consent, first-time
 profiles and connection revocation. Six tools cover billing setup, readiness,

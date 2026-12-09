@@ -13,10 +13,10 @@ cross-region round trip on each call. Change both together if Supabase moves.
 
 ## Scheduled drains
 
-`apps/platform/vercel.json` runs three Vercel Cron jobs every minute:
-`/api/internal/connect/drain`, `/api/internal/billing/drain` and
-`/api/internal/webhooks/drain`. Each accepts `GET` (Vercel Cron) or `POST`;
-both require `Authorization: Bearer $CRON_SECRET`, which Vercel Cron sends when
+`apps/platform/vercel.json` runs the connect, billing, webhooks, and questions
+drains every minute. All four accept `GET` from Vercel Cron. The connect,
+billing, and webhooks drains also accept `POST`.
+All requests require `Authorization: Bearer $CRON_SECRET`, which Vercel Cron sends when
 `CRON_SECRET` is set on the project. The connect drain is designed for a
 30-second interval; one minute is the Vercel Cron minimum. Local development is
 covered in the README.
@@ -204,11 +204,51 @@ traces. To delete traces later, capture their trace IDs before the window
 closes and use the trace deletion API.
 See [Langfuse session trace deletion](https://langfuse.com/docs/administration/data-deletion#delete-session-traces).
 
+## Operator question tests
+
+Deploy the worker and apply the operator question call migration before enabling
+the platform switches. Enable the separate question-call switch on the platform
+with `OPERATOR_QUESTION_CALLS_ENABLED=true`. Set `OPERATOR_QUESTION_TEST_CASES`
+to a JSON array of approved `{"destination":"+34911000000","question":"What are your hours?"}`
+pairs. Use only owned, non-transferring Spanish lines and questions approved
+for the test. Use an enabled operator API key, the operator funding header
+and an `information` task with the one exact approved question. Set a call
+duration of 60 to 120 seconds and a spend cap that covers that duration.
+
+For recording, configure a private R2 bucket with bucket-scoped credentials,
+no public access, and a seven-day expiry rule for `recordings/`. Set
+`R2_JURISDICTION=eu` for an EU bucket. Use the stable deployment HTTPS origin
+for `NEXT_PUBLIC_APP_URL`. LiveKit sends signed completion events to
+`/api/internal/questions/egress` on that origin. The authenticated question
+drain reconciles missing completion events and retries cleanup. Keep native
+LiveKit session and Telnyx auto-recording off.
+
+Set `OPERATOR_QUESTION_RECORDING_ENABLED=true` only after the test line and
+recording notice are approved. After the notice, the recipient presses 1 to
+consent or 2 to decline or withdraw. Calls with no response continue with no
+recording. Test English and Spanish independently. Confirm the player captures
+only speech after opt-in, can seek, and becomes unavailable on withdrawal,
+deletion, expiry, or access from a different owner. Already issued R2 links
+can work for up to five minutes or until the file is deleted.
+
+AgentCaller closes the call room if it cannot verify that the recorder has
+stopped. If this happens before the question plays, the answer can be
+`unreachable` even though the recipient picked up. Search the platform logs
+by call ID for `Question recording start unconfirmed` or
+`Question recorder stop unconfirmed`.
+
+Find the Langfuse session using the call ID. The `recording_page` field opens
+AgentCaller. The call page shows audio after the upload and checks the signed-in
+owner before issuing a playback URL. Question-call traces include diagnostic
+metadata and omit instructions, speech and tool payloads.
+
 ## Operator-funded testing
 
-The platform pays Telnyx, LiveKit and inference charges. `not_required` means no
-customer x402 settlement, not a free call. All destination, window, duration,
-retry and spend controls still apply. This mode supports only `connect_me`.
+The platform pays Telnyx, LiveKit and inference charges. Calls with
+`not_required` skip customer x402 settlement. The steps below cover
+`connect_me`, including its destination, window, duration, retry and spend
+controls. See [Operator question tests](#operator-question-tests) for the
+separate one-question pilot.
 
 1. Apply every migration in timestamp order. Commit
    `20260918200000_operator_payment_state.sql` before applying the following
