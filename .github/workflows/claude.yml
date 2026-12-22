@@ -150,7 +150,7 @@ jobs:
             report the problem in a comment without the completion marker.
           claude_args: |
             --allowedTools "Task,Bash(pnpm:*),Bash(git:*),Bash(gh pr view:*),Bash(gh run list:*),Bash(gh run view:*),mcp__github_inline_comment__create_inline_comment"
-            --model "claude-opus-5-5"
+            --model "claude-opus-5-6"
             --effort xhigh
 
       - name: Verify review publication
@@ -247,5 +247,5 @@ jobs:
           assignee_trigger: "claude-bot"
           claude_args: |
             --allowedTools "Bash(pnpm:*),Bash(git:*),Bash(gh pr view:*),Bash(gh run list:*),Bash(gh run view:*),Bash(gh run watch:*),Bash(sleep 15),mcp__github_inline_comment__create_inline_comment"
-            --model "claude-opus-5-5"
+            --model "claude-opus-5-6"
             --effort xhigh
